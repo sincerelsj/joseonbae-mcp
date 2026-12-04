@@ -15,17 +15,33 @@ export function unpack(result) {
 }
 const tabs = ["프로젝트","계획·발표","팀 활동","제출 점검","프로젝트 폴더"];
 const memoryKey = "joseonbae-local-project";
+const roleMemoryKey = "joseonbae-local-tab-roles";
+
+function readTabRoles() {
+  try { return JSON.parse(sessionStorage.getItem(roleMemoryKey)); }
+  catch { return null; }
+}
 
 export function ProjectRoom({ bridge }) {
   const [v,setV]=useState(null),[tab,setTab]=useState(tabs[0]),[busy,setBusy]=useState(false),[error,setError]=useState(""),
     [join,setJoin]=useState(false),[code,setCode]=useState(""),[savedKey,setSavedKey]=useState(()=>bridge.host?"":localStorage.getItem(memoryKey)||"");
   const current=useRef(null), locked=useRef(false);
+  const [localRoles,setLocalRoles]=useState(()=>bridge.host ? null : readTabRoles());
   const accept=useCallback(value=>{
     if(!value?.project_key) return;
     if(current.current?.project_key===value.project_key && current.current.revision>value.revision) return;
-    if(current.current?.project_key!==value.project_key) setTab(tabs[0]);
+    if(current.current?.project_id!==value.project_id) setTab(tabs[0]);
     current.current=value; setV(value);
-    if(!bridge.host){localStorage.setItem(memoryKey,value.project_key);setSavedKey(value.project_key);}
+    if(!bridge.host){
+      const roles=readTabRoles();
+      const sameRoles=roles?.projectId===value.project_id &&
+        (roles.owner===value.project_key || roles.member===value.project_key);
+      const bookmark=sameRoles ? roles.owner : value.project_key;
+      if(!sameRoles) sessionStorage.removeItem(roleMemoryKey);
+      setLocalRoles(sameRoles ? roles : null);
+      localStorage.setItem(memoryKey,bookmark);
+      setSavedKey(bookmark);
+    }
   },[bridge]);
   useEffect(()=>bridge.subscribe(accept),[bridge,accept]);
   async function call(name,args={}) {
@@ -33,7 +49,19 @@ export function ProjectRoom({ bridge }) {
     locked.current=true;setBusy(true);setError("");
     try {
       const withKey=!["create_project","join_project"].includes(name)&&current.current;
+      let previousOwner;
+      if(name==="join_project" && !bridge.host){
+        const previousKey=localStorage.getItem(memoryKey);
+        if(previousKey){
+          // A previously saved project may have expired. Its key must not block a new invitation.
+          try { previousOwner=await bridge.call("get_project",{project_key:previousKey}); } catch {}
+        }
+      }
       const value=await bridge.call(name,withKey?{project_key:current.current.project_key,...args}:args);
+      if(previousOwner?.access==="owner" && value.access==="member" && previousOwner.project_id===value.project_id){
+        sessionStorage.setItem(roleMemoryKey,JSON.stringify({projectId:value.project_id,
+          owner:previousOwner.project_key,member:value.project_key,actor:value.actor}));
+      }
       accept(value);return value;
     } catch(e) {
       setError(e.message||"저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -66,11 +94,14 @@ export function ProjectRoom({ bridge }) {
         {savedKey&&<button disabled={busy} onClick={()=>call("get_project",{project_key:savedKey})}>지난 프로젝트 열기</button>}
         <button className="quiet" onClick={()=>setJoin(!join)}>팀원으로 참여</button></div>
       {!bridge.host&&<p><a href="/starter.zip" download>일반 채팅에서 쓸 시작 폴더 받기</a></p>}
-      {join&&<form className="inlineform" onSubmit={e=>{e.preventDefault();call("join_project",{invite_code:code.trim()});}}><label>대표에게 받은 1회용 코드<input required value={code} onChange={e=>setCode(e.target.value)} /></label><button>참여</button></form>}
+      {join&&<form className="inlineform" onSubmit={e=>{e.preventDefault();call("join_project",{invite_code:code.trim()});}}><label>대표에게 받은 1회용 코드<input required value={code} onChange={e=>setCode(e.target.value)} /><small>각자 본인 브라우저에서 참여해 주세요.</small></label><button>참여</button></form>}
       </div><div className="welcome-side"><h2>팀 프로젝트에서 정리할 것</h2><ul><li><strong>과제 조건</strong><span>목적 · 기간 · 제출 양식</span></li>
       <li><strong>팀원과 역할</strong><span>희망 역할 · 담당 업무 · 기한</span></li><li><strong>결과물</strong><span>제출 점검 · 발표 구성과 시간</span></li></ul></div></section>
       : <><div className="projecthead"><div><p className="overline">{v.access==="owner"?"팀 대표":v.actor+" · 팀원"}</p><h1>{v.brief.title||"새 팀 프로젝트"}</h1></div>
         <div className="facts"><span>팀원 <b>{v.brief.members.length}명</b></span><span>마감 <b>{v.brief.due_date||"미정"}</b></span></div></div>
+        {localRoles?.projectId===v.project_id && <div className="actions"><button disabled={busy}
+          onClick={()=>call("get_project",{project_key:v.access==="owner"?localRoles.member:localRoles.owner})}>
+          {v.access==="owner" ? localRoles.actor+" 팀원 화면 열기" : "대표 화면으로 돌아가기"}</button></div>}
         <nav aria-label="프로젝트 메뉴">{tabs.map(t=><button key={t} aria-current={t===tab?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
         <fieldset disabled={busy} className="workspace" key={v.project_key}>
           {tab===tabs[0]&&<Intake {...shared} onPlan={()=>setTab(tabs[1])}/>}

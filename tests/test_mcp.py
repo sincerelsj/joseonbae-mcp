@@ -143,7 +143,8 @@ class TransportTests(unittest.TestCase):
 
 
 class BrowserTests(unittest.TestCase):
-    def test_guided_preview_and_official_host_bridge(self):
+    @contextmanager
+    def chromium(self):
         try:
             from playwright.sync_api import sync_playwright, expect
         except ImportError:
@@ -157,7 +158,14 @@ class BrowserTests(unittest.TestCase):
             if not browser_path: self.skipTest("Chrome 또는 Chromium 설치가 필요합니다.")
             browser=pw.chromium.launch(executable_path=browser_path,headless=True)
             try:
-                page=browser.new_page(viewport={"width":1024,"height":800}); errors=[]
+                yield browser, expect
+            finally:
+                browser.close()
+
+    def test_guided_preview_and_official_host_bridge(self):
+        with self.chromium() as (browser, expect):
+            with browser.new_context(viewport={"width":1024,"height":800}) as context:
+                page=context.new_page(); errors=[]
                 page.on("pageerror",lambda e: errors.append(str(e)))
                 page.add_init_script("window.showDirectoryPicker = async () => navigator.storage.getDirectory()")
                 page.goto(origin); page.get_by_role("button",name="새 프로젝트 시작").click()
@@ -246,5 +254,92 @@ class BrowserTests(unittest.TestCase):
                 frame.get_by_role("button",name="프로젝트 ZIP 받기").click()
                 expect(page.locator("#chat")).to_contain_text("application/zip UEs")
                 self.assertEqual(errors,[])
-            finally:
-                browser.close()
+
+    def test_first_use_notice_member_review_and_representative_return(self):
+        def button(page, name):
+            return page.get_by_role("button", name=name, exact=True)
+
+        def invite(page, name):
+            page.get_by_label("참여할 팀원").select_option(name)
+            button(page, "1회용 참여 코드 발급").click()
+            return page.get_by_label("해당 팀원에게 전달할 코드").input_value()
+
+        def join(page, code):
+            button(page, "팀원으로 참여").click()
+            page.get_by_label("대표에게 받은 1회용 코드").fill(code)
+            button(page, "참여").click()
+
+        notice = ("이번 과제의 주제는 빈 강의실 찾기입니다. 수업 사이에 학생들이 공부할 공간을 쉽게 찾도록 안내 지도를 만드세요. "
+                  "2026년 12월 4일부터 2026년 12월 18일까지 진행합니다. 2026년 12월 15일에는 수강생 앞에서 8분 발표를 합니다. "
+                  "2026년 12월 18일까지 LMS에 PDF 보고서 4쪽을 제출하세요.")
+        with self.chromium() as (browser, expect), browser.new_context() as owner, browser.new_context(viewport={"width":390,"height":844}) as student:
+            page=owner.new_page()
+            page.goto(origin)
+            page.get_by_role("button",name="새 프로젝트 시작").click()
+            button(page,"본문").click()
+            page.get_by_label("자료 본문").fill(notice)
+            button(page,"자료 등록").click()
+            for fact in ["프로젝트 이름 · 빈 강의실 찾기", "시작일 · 2026-12-04", "제출 마감일 · 2026-12-18",
+                         "구두 발표일 · 2026-12-15", "제출 양식 · LMS에 PDF 보고서 4쪽", "발표 청중 · 수강생"]:
+                expect(page.get_by_text(fact,exact=True)).to_be_visible()
+            button(page,"확인한 조건 반영").click()
+            for field, value in [("팀원과 희망 역할","다온 / 조사\n수빈 / 발표"),("프로젝트 목적","수업 사이 공부할 공간을 안내한다"),
+                                 ("산출물 종류","안내 지도, 보고서, 발표")]:
+                page.get_by_label(field,exact=True).fill(value)
+                button(page,"저장하고 계속").click()
+            button(page,"계획과 발표 열기").click()
+            review_option=page.get_by_label("팀원별 수락 후 확정")
+            review_option.click()
+            expect(review_option).to_be_checked()
+            button(page,"계획 초안 만들기").click()
+            expect(button(page,"이 계획 승인")).to_be_disabled()
+            page.get_by_text("수락을 기다리는 팀원 초대하기").click()
+            own_code=invite(page,"다온")
+            other_code=invite(page,"수빈")
+
+            mobile=student.new_page()
+            mobile.goto(origin)
+            join(mobile,other_code)
+            button(mobile,"내 분담 확인하기").click()
+            expect(mobile.get_by_role("heading",name="내 분담 확인")).to_be_visible()
+            expect(button(mobile,"내 분담 수락")).to_be_in_viewport()
+            button(mobile,"내 분담 수락").click()
+            expect(button(mobile,"수락 완료")).to_be_disabled()
+            expect(button(mobile,"대표 화면으로 돌아가기")).to_have_count(0)
+            expect(button(mobile,"이 계획 승인")).to_have_count(0)
+
+            button(page,"처음으로").click()
+            join(page,own_code)
+            button(page,"내 분담 확인하기").click()
+            button(page,"내 분담 수락").click()
+            expect(button(page,"수락 완료")).to_be_disabled()
+            button(page,"대표 화면으로 돌아가기").click()
+            expect(button(page,"이 계획 승인")).to_be_enabled()
+            page.reload()
+            button(page,"지난 프로젝트 열기").click()
+            expect(page.get_by_text("팀 대표",exact=True)).to_be_visible()
+            button(page,"다온 팀원 화면 열기").click()
+            expect(page.get_by_text("다온 · 팀원",exact=True)).to_be_visible()
+            button(page,"대표 화면으로 돌아가기").click()
+            button(page,"계획·발표").click()
+            button(page,"이 계획 승인").click()
+            expect(page.get_by_role("heading",name="확정한 역할과 일정")).to_be_visible()
+            expect(page.get_by_text("구두 발표일 2026-12-15 · 수강생",exact=True)).to_be_visible()
+            button(page,"프로젝트 폴더").click()
+            with page.expect_download() as downloaded:
+                button(page,"프로젝트 ZIP 받기").click()
+            with ZipFile(downloaded.value.path()) as archive:
+                self.assertTrue(any(path.endswith("02-팀계획/팀계획.md") for path in archive.namelist()))
+
+            # A member invitation for a different team must not carry over the first team's owner access.
+            button(mobile,"처음으로").click()
+            mobile.get_by_role("button",name="새 프로젝트 시작").click()
+            button(mobile,"자료 없이 계속").click()
+            mobile.get_by_label("팀원과 희망 역할",exact=True).fill("모아")
+            button(mobile,"저장하고 계속").click()
+            button(mobile,"팀 활동").click()
+            foreign_code=invite(mobile,"모아")
+            button(page,"처음으로").click()
+            join(page,foreign_code)
+            expect(page.get_by_text("모아 · 팀원",exact=True)).to_be_visible()
+            expect(button(page,"대표 화면으로 돌아가기")).to_have_count(0)

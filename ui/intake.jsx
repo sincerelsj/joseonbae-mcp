@@ -89,7 +89,7 @@ export function Intake({ v, call, ask, onPlan }) {
       {q && own && (q.key==="references" ? <Uploader call={call} drive={v.drive_enabled} noMaterial={()=>save({reference_status:"none"})}/> :
         <Fields key={q.key+"-"+v.revision} field={q.key} brief={b} save={save} />)}
       {q && !own && <p>대표가 기본 정보를 정리하고 있습니다. 참고 자료나 아이디어를 보태 주세요.</p>}
-      {!q && <button className="primary" onClick={onPlan}>계획과 발표 열기</button>}
+      {!q && <button className="primary" onClick={onPlan}>{!own && v.draft && v.assignment_members?.includes(v.actor) ? "내 분담 확인하기" : "계획과 발표 열기"}</button>}
       {ask && <button className="textbutton" onClick={()=>ask("현재 팀 프로젝트를 조회하고 아직 빠진 내용 한 가지를 물어봐 줘.")}>대화창에서 이어가기 ↗</button>}
     </div>
     <div className="card"><div className="sectionline"><h2>참고 자료</h2><button className="quiet" onClick={()=>setUpload(!upload)}>{upload?"닫기":"자료 추가"}</button></div>

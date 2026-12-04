@@ -31,9 +31,20 @@ function RoleSurvey({v, call}) {
   </section>;
 }
 
+export function MemberInvites({members,call}) {
+  const [member,setMember]=useState(""),[invite,setInvite]=useState("");
+  if(!members.length) return <p>프로젝트에 팀원 이름을 먼저 등록해 주세요.</p>;
+  const selected=members.includes(member) ? member : members[0];
+  return <div className="stack"><label>참여할 팀원<select value={selected} onChange={e=>{setMember(e.target.value);setInvite("");}}>
+    {members.map(n=><option key={n}>{n}</option>)}</select></label>
+    <button onClick={async()=>{const result=await call("issue_invite",{member:selected});if(result)setInvite(result.invite_code);}}>
+      1회용 참여 코드 발급</button>
+    {invite&&<label>해당 팀원에게 전달할 코드<input readOnly value={invite} onFocus={e=>e.target.select()}/></label>}</div>;
+}
+
 export function Team({v,call,saveFile}) {
   const own=v.access==="owner", members=v.brief.members.map(m=>m.name);
-  const [member,setMember]=useState(""),[invite,setInvite]=useState(""),[idea,setIdea]=useState(""),[title,setTitle]=useState(""),[options,setOptions]=useState(""),[kind,setKind]=useState("주제"),
+  const [idea,setIdea]=useState(""),[title,setTitle]=useState(""),[options,setOptions]=useState(""),[kind,setKind]=useState("주제"),
     [tie,setTie]=useState({}),[from,setFrom]=useState(""),[to,setTo]=useState(""),[notes,setNotes]=useState(""),[decisions,setDecisions]=useState("");
   const [pollDue,setPollDue] = useState(""), [extensions,setExtensions] = useState({});
   return <div className="columns"><div className="stack"><section className="card stack"><h2>아이디어와 투표</h2>
@@ -59,8 +70,7 @@ export function Team({v,call,saveFile}) {
     <section className="card stack"><h2>회의 기록</h2>{own&&<form className="stack" onSubmit={async e=>{e.preventDefault();if(await call("record_meeting",{notes,decisions:decisions.split("\n").filter(Boolean),actions:[]})){setNotes("");setDecisions("");}}}>
       <label>회의 내용<textarea required value={notes} onChange={e=>setNotes(e.target.value)}/></label><label>합의한 결정<textarea value={decisions} onChange={e=>setDecisions(e.target.value)} placeholder="결정마다 한 줄"/></label><button>결정 기록</button></form>}
     {v.minutes.map(m=><details key={m.id}><summary>{m.notes.slice(0,48)}</summary><p className="excerpt">{m.notes}</p>{m.decisions.map((d,i)=><p key={i}>· {d}</p>)}{m.actions.map((a,i)=><p key={i}>{a.owner} · {a.title} · {a.due}</p>)}</details>)}</section><RoleSurvey v={v} call={call}/></div>
-    <aside className="stack">{own&&<section className="card stack"><h2>팀원 초대</h2>{members.length?<><label>참여할 팀원<select value={member||members[0]} onChange={e=>{setMember(e.target.value);setInvite("");}}>{members.map(n=><option key={n}>{n}</option>)}</select></label>
-      <button onClick={async()=>{const x=await call("issue_invite",{member:member||members[0]});if(x)setInvite(x.invite_code);}}>1회용 참여 코드 발급</button>{invite&&<label>해당 팀원에게 전달할 코드<input readOnly value={invite} onFocus={e=>e.target.select()}/></label>}</>:<p>프로젝트에 팀원 이름을 먼저 등록해 주세요.</p>}</section>}
+    <aside className="stack">{own&&<section className="card stack"><h2>팀원 초대</h2><MemberInvites members={members} call={call}/></section>}
       <section className="card stack"><h2>회의 시간 조율</h2><small>한국시간 · 30분 회의</small>
       {!own&&<form className="stack" onSubmit={async e=>{e.preventDefault();if(await call("set_availability",{windows:[...v.my_availability,{start:from+":00+09:00",end:to+":00+09:00"}]})){setFrom("");setTo("");}}}>
         <label>가능한 시작<input type="datetime-local" required value={from} onChange={e=>setFrom(e.target.value)}/></label><label>가능한 종료<input type="datetime-local" required min={from} value={to} onChange={e=>setTo(e.target.value)}/></label><button>가용 시간 추가</button></form>}

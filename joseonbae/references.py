@@ -19,7 +19,7 @@ from .workflow import NO_ORAL
 MAX_FILE = 3 * 1024 * 1024
 MAX_TEXT = 32000
 EXTENSIONS = (".pdf", ".docx", ".pptx", ".hwpx", ".txt", ".md")
-HINTS_VERSION = 2
+HINTS_VERSION = 3
 DATE_FIELDS = ("start_date", "due_date", "presentation_date")
 DATE_TEXT = r"20\d{2}\s*[년./-]\s*\d{1,2}\s*[월./-]\s*\d{1,2}(?!\d)(?:\s*일)?"
 DATE_LABELS = {
@@ -27,6 +27,11 @@ DATE_LABELS = {
     "due_date": r"(?:제출\s*)?마감(?:일시|일자|일)?|제출\s*(?:기한|일자|일시|일|날짜)|제출",
     "presentation_date": r"(?:구두\s*)?발표(?:\s*(?:예정일|일시|일자|날짜|일))?",
 }
+AUDIENCE = r"(?:[가-힣A-Za-z]+[ \t]+){0,2}(?:수강생|학우|학생|교수님|심사위원|팀원)"
+ORAL_EVENT = (rf"(?:(?P<audience>{AUDIENCE})[ \t]*(?:앞에서|대상으로|에게)[ \t]*)?"
+              r"(?:\d{1,3}[ \t]*분(?:간)?[ \t]*)?(?:구두[ \t]*)?발표(?:를[ \t]*)?"
+              r"(?:합니다|한다|하세요|해요)(?=[.!? \t\n]|$)")
+SUBMIT_VERB = r"제출(?:하세요|하시오|합니다|한다|해요|해[ \t]*주세요)(?=[.!? \t\n]|$)"
 
 
 def public_link(value):
@@ -102,6 +107,13 @@ def date_candidates(text):
         if period:
             collect(periods, "start_date", period[1])
             collect(periods, "due_date", period[2])
+        for span in re.finditer(rf"({DATE_TEXT})[ \t]*부터[ \t]*({DATE_TEXT})[ \t]*까지[ \t]*(?:프로젝트를?[ \t]*|과제를?[ \t]*)?(?:진행|수행)", line):
+            collect(periods, "start_date", span[1])
+            collect(periods, "due_date", span[2])
+        for event in re.finditer(rf"({DATE_TEXT})[ \t]*에(?:는)?[ \t]*{ORAL_EVENT}", line):
+            collect(dates, "presentation_date", event[1])
+        for deadline in re.finditer(rf"({DATE_TEXT})[ \t]*까지(?:는)?[ \t]+[^.!?;:,\d\n]{{0,35}}(?:\d+[ \t]*(?:쪽|장|페이지|개))?(?:을|를)?[ \t]*{SUBMIT_VERB}", line):
+            collect(dates, "due_date", deadline[1])
     return {field: sorted(dates[field] or periods.get(field, set())) for field in DATE_FIELDS}
 
 
@@ -118,6 +130,17 @@ def suggestions(text, dates=None):
         match = re.search(r"(?im)^\s*(?:" + label + r")\s*[:：]\s*([^\n]{1,360})", text)
         if match:
             hints[key] = match[1].strip()
+    if "title" not in hints:
+        topic = re.search(r"(?:^|[.!?\n][ \t]*)(?:이번[ \t]+)?(?:과제|프로젝트)의[ \t]+주제는[ \t]+([^.!?\n]{1,100}?)입니다(?=[.!?\n]|$)", text)
+        if topic:
+            hints["title"] = topic[1].strip()
+    if "submission_format" not in hints:
+        # Only capture a complete, explicit submission instruction. Other requested work may appear elsewhere.
+        formats = set(re.findall(r"(?:^|[.!?\n][ \t]*|까지[ \t]+)((?:(?:LMS|이메일|메일|클래스룸)(?:에|로|으로)[ \t]+)?"
+                                 r"(?:PDF|PPTX?|DOCX|HWPX?)[ \t]+(?:보고서|슬라이드|발표[ \t]*자료|기획서|제안서)"
+                                 rf"(?:[ \t]*\d+[ \t]*(?:쪽|장|페이지))?)(?:을|를)?[ \t]+{SUBMIT_VERB}", text, re.I))
+        if len(formats) == 1:
+            hints["submission_format"] = formats.pop()
     deliver = re.search(r"(?im)^\s*(?:최종\s*)?(?:산출물|제출물)\s*[:：]\s*([^\n]+)", text)
     if deliver:
         hints["deliverables"] = [x.strip()[:60] for x in re.split(r"[,·/，]", deliver[1]) if x.strip()][:12]
@@ -127,6 +150,10 @@ def suggestions(text, dates=None):
     if NO_ORAL.search(text):
         hints["presentation_required"] = False
         return hints
+    if "audience" not in hints:
+        oral = re.search(rf"(?:^|[.!?\n][ \t]*|{DATE_TEXT}[ \t]*에(?:는)?[ \t]*){ORAL_EVENT}", text)
+        if oral and oral["audience"]:
+            hints["audience"] = oral["audience"]
     duration = re.search(r"발표\s*(?:시간)?\s*[:：]?\s*(\d{1,3})\s*분", text)
     if not duration:
         duration = re.search(r"(?<!\d)(\d{1,3})\s*분(?:간)?\s*(?:구두\s*)?발표(?!\s*(?:영상|자료|슬라이드|대본|파일))", text)

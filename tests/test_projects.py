@@ -84,6 +84,20 @@ class ProjectTests(unittest.TestCase):
         ics = data(api.export_project_folder(k, "read", "04-일정/팀일정.ics"))["text"]
         self.assertNotIn("구두 발표", ics)
 
+    def test_prose_notice_keeps_separate_events_and_leaves_unclear_fields_open(self):
+        text = ("2027년 3월 8일에는 심사위원 앞에서 5분 발표를 합니다. "
+                "2027년 3월 10일까지 이메일로 DOCX 기획서 2장을 제출하세요.")
+        self.assertEqual(suggestions(text), {
+            "presentation_date": "2027-03-08", "due_date": "2027-03-10",
+            "audience": "심사위원", "presentation_minutes": 5, "presentation_required": True,
+            "submission_format": "이메일로 DOCX 기획서 2장",
+        })
+        self.assertEqual(suggestions("2027년 3월 8일까지 자료를 읽으세요. 다음 날 발표 자료를 제출하세요."), {})
+        self.assertEqual(suggestions("2027년 3월 8일에는 발표 자료를 검토합니다. 구두 발표 없음."), {"presentation_required": False})
+        self.assertNotIn("submission_format", suggestions("LMS에 PDF 보고서 4쪽과 PPTX 슬라이드를 제출하세요."))
+        changed = suggestions(text + " 2027년 3월 11일까지 이메일로 DOCX 기획서 2장을 제출하세요.")
+        self.assertNotIn("due_date", changed)
+
     def test_talk_before_and_after_submission_across_plan_and_calendar(self):
         for talk, rehearsal in [("2027-04-09", "2027-04-08"), ("2027-04-19", "2027-04-18")]:
             with self.subTest(talk=talk):

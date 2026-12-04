@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { deadlineCalendar } from "./calendar.js";
+import { MemberInvites } from "./team.jsx";
 function planMarkdown(v, plan) {
   return ["# " + v.brief.title, v.brief.purpose, "## 제출 조건", plan.submission_format, plan.requirements,
     "## 역할과 일정", ...plan.tasks.map(t=>"- "+t.due+" · "+t.owner+" · "+t.title+" — "+t.output),
@@ -33,14 +34,18 @@ function DraftEditor({plan, members, call, close,revision}) {
 function AssignmentReview({v, call, draft}) {
   const [note,setNote]=useState(draft.reviews?.[v.actor]?.note || "");
   const affected=v.assignment_members || [];
-  return <section className="card stack"><h2>분담안 확인</h2>
+  const mine=v.access==="member" && affected.includes(v.actor);
+  const accepted=draft.reviews?.[v.actor]?.decision==="수락";
+  return <section className="card stack"><h2>{mine ? "내 분담 확인" : "분담안 확인"}</h2>
     {v.preference_conflicts?.length>0 && <p>가용 시간·발표 의사와 분담이 다른 팀원 · {v.preference_conflicts.join(", ")}. 현재 조건으로 맡을 수 있는지 본인이 확인해 주세요.</p>}
+    {mine && <>
+      <ul>{draft.tasks.filter(t=>t.owner===v.actor).map(t=><li key={t.id}>{t.title} · {t.due}</li>)}
+        {draft.slides.filter(s=>s.speaker===v.actor).map((s,i)=><li key={"slide-"+i}>발표 · {s.title} · {s.seconds}초</li>)}</ul>
+      <label>팀에 공유할 조정 의견<input maxLength="400" value={note} onChange={e=>setNote(e.target.value)}/></label>
+      <div className="actions"><button disabled={accepted} onClick={()=>call("review_assignment",{draft_id:draft.id,decision:"수락",note:""})}>{accepted?"수락 완료":"내 분담 수락"}</button>
+      <button disabled={!note.trim()} onClick={()=>call("review_assignment",{draft_id:draft.id,decision:"조정 요청",note})}>분담 조정 요청</button></div></>}
     {affected.map(name=><div key={name} className="sectionline"><span>{name}</span>
       <span>{draft.reviews?.[name]?.decision || "확인 대기"} {draft.reviews?.[name]?.note}</span></div>)}
-    {v.access==="member" && affected.includes(v.actor) && <>
-      <label>팀에 공유할 조정 의견<input maxLength="400" value={note} onChange={e=>setNote(e.target.value)}/></label>
-      <div className="actions"><button onClick={()=>call("review_assignment",{draft_id:draft.id,decision:"수락",note:""})}>내 분담 수락</button>
-      <button disabled={!note.trim()} onClick={()=>call("review_assignment",{draft_id:draft.id,decision:"조정 요청",note})}>분담 조정 요청</button></div></>}
   </section>;
 }
 
@@ -53,9 +58,12 @@ export function Plan({v,call,ask,goIntake,saveFile}) {
       onChange={e=>call("update_brief",{fields:{member_review_required:e.target.checked},expected_revision:v.revision})}/> 팀원별 수락 후 확정</label>}
     {v.intake.next?<button onClick={goIntake}>프로젝트 정보 열기</button>:own&&<button className="primary" onClick={()=>call("draft_plan",{})}>계획 초안 만들기</button>}</section>;
   if(editing && own) return <DraftEditor plan={plan} revision={v.revision} members={v.brief.members.map(m=>m.name)} call={call} close={()=>setEditing(false)}/>;
-  return <div className="stack"><section className="card"><div className="sectionline"><h2>{draft?"역할·일정 초안":"확정한 역할과 일정"}</h2>
+  return <div className="stack">{draft&&!own&&<AssignmentReview key={plan.id} v={v} call={call} draft={plan}/>}
+    <section className="card"><div className="sectionline"><h2>{draft?"역할·일정 초안":"확정한 역할과 일정"}</h2>
     {own&&<button onClick={()=>setEditing(true)}>{draft?"초안 수정":"수정안 만들기"}</button>}</div>
     <p className="muted">{plan.topic} · {plan.tasks.length}개 업무</p>
+    {draft&&own&&v.assignment_members?.some(n=>(v.brief.member_review_required || v.preference_conflicts?.includes(n)) && !plan.reviews?.[n])&&
+      <details><summary>수락을 기다리는 팀원 초대하기</summary><MemberInvites members={v.brief.members.map(m=>m.name)} call={call}/></details>}
     {!draft&&v.plan_outdated&&<div className="suggest">확정 이후 프로젝트 조건이 바뀌었습니다. {own&&<button onClick={()=>call("draft_plan",{})}>현재 조건으로 새 초안 만들기</button>}</div>}
     <div className="tasklist">{plan.tasks.map((t,i)=><div key={i}><div><strong>{t.title}</strong><small>{t.output}</small></div>
       <span>{t.owner}<small>{t.due}</small></span>{!draft&&<select aria-label={t.title+" 상태"} value={t.status} disabled={!own && v.actor!==t.owner}
@@ -68,7 +76,7 @@ export function Plan({v,call,ask,goIntake,saveFile}) {
       <div className="actions calendar"><label><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)}/> 마감 하루 전 알림 포함</label>
         <button onClick={()=>saveFile("조선배-업무-마감.ics","text/calendar",()=>deadlineCalendar(v,plan,remind))}>마감 캘린더 받기</button></div></>}
     {ask&&<button className="textbutton" onClick={()=>ask("현재 초안과 프로젝트 목적을 보고, 업무량이 한 명에게 몰렸다면 수정안을 제안해 줘.")}>대화에서 분담안 검토 ↗</button>}</section>
-    {draft&&<AssignmentReview key={plan.id} v={v} call={call} draft={plan}/>}
+    {draft&&own&&<AssignmentReview key={plan.id} v={v} call={call} draft={plan}/>}
     {v.workload&&<section className="card stack"><h2>팀원별 예상 업무량</h2>
       {v.workload.members.map(row=><div className="sectionline" key={row.name}><strong>{row.name}</strong><span>
         실무 {row.work_minutes}분 · 조율 {row.coordination_minutes}분{row.available_minutes!=null&&" / 가용 "+row.available_minutes+"분"}
