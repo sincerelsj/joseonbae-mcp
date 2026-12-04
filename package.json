@@ -1,0 +1,22 @@
+{
+  "name": "joseonbae-project-room",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ui/build.mjs",
+    "chat": "npx --yes @mcpjam/inspector@3.27.2 --url http://127.0.0.1:7841/mcp --name joseonbae --tab playground",
+    "start": "python -m joseonbae.server"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "ics": "3.12.1",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.2"
+  }
+}

@@ -1,0 +1,115 @@
+# 조선배 팀 프로젝트
+
+조선배는 팀플 안내문을 읽고 팀원에게 빠진 조건을 물은 뒤 역할·일정·발표 계획을 제안한다. 공모전에서는 대회가 제공하는 에이전트 빌더에서 대화 지침을 설정하고 조선배를 제작·배포한다. 이 저장소의 MCP 서버는 빌더가 호출할 자료 읽기, 역할 분담, 일정 저장 도구를 제공한다.
+
+## 카카오 빌더에서 Git으로 도구 서버 띄우기
+
+참가 대표 계정으로 빌더에 로그인한 뒤 **리소스 → MCP Server → MCP Server 생성 → Git 소스 빌드**를 고른다. 이 방식에서는 빌더가 서버를 실행하며 개인 PC는 꺼도 된다. [공식 MCP 등록 가이드](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp)
+
+| 빌더 입력란 | 조선배에 넣을 값 |
+| --- | --- |
+| 이름 / Slug | 조선배 팀 프로젝트 / `joseonbae-mcp` (워크스페이스에서 사용 가능할 때) |
+| Git URL | `https://github.com/sincerelsj/joseonbae-mcp.git` |
+| 브랜치/ref | `main` |
+| Dockerfile 경로 / 컨테이너 포트 | `Dockerfile` / `8000` |
+| 저장소 인증 토큰 | 사용자 GitHub의 fine-grained PAT를 이 비공개 저장소 하나에만 허용하고 `Contents: Read-only`로 설정해 빌더의 이 칸에 입력한다. [GitHub 토큰 발급 안내](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) |
+
+1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. 자원 수는 1로 시작한다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
+2. 서버에 배정된 주소를 확인한다. 서버 환경 변수 `JOSEONBAE_PUBLIC_ORIGIN`에는 빌더가 호출할 정확한 원점(예: `https://배정된호스트`, 경로 제외)을 넣는다. 도구 목록 조회에서 호스트 오류가 나면 빌더가 실제 전달하는 호스트와 설정값을 대조한다. SQLite 경로는 `/var/lib/joseonbae/projects.sqlite3`다. **해당 폴더를 재시작·재배포 뒤에도 보존하는 볼륨에 연결할 수 있는지** 확인한다. 공개 MCP 등록 가이드에는 영구 디스크 제공 여부가 명시돼 있지 않다. 플랫폼에서 지원하지 않으면 같은 이미지를 영구 디스크를 지원하는 서버에 올려 아래 외부 MCP 연결을 사용한다.
+3. MCP가 **운영 중**이면 조선배 Agent의 **MCP 도구** 카드에서 서버를 골라 **도구 세트 → 에이전트의 도구**에 잇는다. [지시문](builder-instructions.md)과 [Knowledge 8개](builder/knowledge)를 연결하고 Playground에서 시험한다. 같은 시험 프로젝트가 서버 재시작 후에도 열리는지 본다.
+4. Agent를 저장하고 **Agent 릴리즈 생성 → 검수 완료 → 배포하기**를 누른다. 운영 중인 Agent 릴리즈의 **공개 릴리즈 Endpoint → 호출 주소(POST)**를 복사해 실제 호출한 뒤 공모전 제출란에 넣는다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [운영 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints)
+
+## 공모전에서 시작하기
+
+**설치 없이 팀플을 시작하려면** [PC 시작 폴더](조선배-시작폴더/시작하기.md)를 복사하거나 [시작 폴더 ZIP](조선배-시작폴더.zip)을 푼다. 일반 ChatGPT·Claude에 첫 문단과 과제 공지를 주고 같은 폴더에서 진행할 수 있다. 조선배 앱에서는 **프로젝트 폴더** 탭에서 실제 팀 자료를 ZIP으로 내려받는다. 지원 브라우저의 로컬 미리보기에서는 **PC 폴더에 저장**도 쓸 수 있다. 승인본·초안과 확정 회의를 구분하고, 원본 첨부 대신 앱이 보관한 본문을 내보낸다. 원본 파일은 팀이 받아 둔 사본을 함께 보관한다.
+
+팀 대표는 이미 연결된 Notion과 Google Calendar의 자동 기록을 한 번 선택할 수 있다. 이후 계획을 승인하거나 공통 회의를 확정할 때 해당 서비스에 반영한다. 지정한 Drive 링크는 권한이 있으면 본문을 읽고, 외부 쓰기가 실패하면 내부 기록과 파일로 진행한다. 개인 알림은 폴더의 ICS 또는 예약을 지원하는 앱에 전달할 요청문으로 제공한다. [계정·연결 준비표](builder/connections.md)
+
+운영사무국이 안내한 빌더 오픈 시각은 **2026년 12월 4일(금) 14:00 KST**다. 대표 이메일로 초대 메일을 순차 발송한다. 대회가 지원하는 AI 토큰은 팀별 최대 60만 원 상당이며 모델 단가에 따라 사용 가능한 토큰 수가 달라진다. [참가자용 빌더 오픈 공지](https://arena.aifactory.space/bemyagent/notices/3d44354e-eefd-4395-933c-c01df4774673)
+
+조선배에 사용할 카드와 포트, 외부 MCP 등록, 세션·파일 시험, 릴리즈 호출 예시는 [조선배 빌더 가이드](docs/provider-guide.md)에 정리했다. 각 기능의 원문은 [공급자 가이드 97개 문서 색인](docs/provider-guide-index.md)에서 찾을 수 있다.
+
+기획서의 A~D조를 구현할 때는 [기능별 빌더 통합 계획](builder/README.md)을 따른다. [Knowledge 문서 8개](builder/knowledge/)를 한 자료집으로 올리고, [4인 팀 심사 리허설](builder/acceptance.md)로 운영판을 확인한다.
+
+1. 초대 메일 안내에 따라 비밀번호를 설정한 뒤 대표 계정으로 로그인한다. [공식 빌더](https://builder.be-myagent.ai)
+2. **첫 Agent 생성과 배포 → 튜토리얼**을 따라 빌더를 익힌다. 조선배는 **작업형 (세션 작업 공간)** 템플릿에서 시작한다. 세션 컨텍스트, Knowledge 검색 도구와 MCP 도구를 추가하고 에이전트 카드의 지시문에 한국어 대화 지침을 넣는다. [작업형 실습](https://docs.be-myagent.ai/provider-guide/flow/templates/workspace) · [조선배 지침](builder-instructions.md)
+3. 위 Git 방식으로 띄운 서버는 **운영 중** 상태에서 편집기의 MCP 도구로 선택한다. 기존에 운영하는 서버를 쓰는 팀은 공개 HTTPS `/mcp` 주소와 인증 헤더를 **리소스 → MCP Server → 외부 MCP 연결**에 입력한 뒤 **사용 가능** 상태에서 선택한다. [도구 연결 설정](#대회-빌더-연결)
+4. Playground에서 과제 공지를 준 팀에 이미 적힌 조건을 다시 묻지 않는지, PPT 제출만 언급한 팀에는 구두 발표 여부를 확인하는지 시험한다. 발표가 있으면 제안한 구간별 시간의 합도 확인한다.
+5. 저장본으로 릴리즈를 만들고 운영자 보안 검수가 끝나면 직접 배포한다. 운영 API의 첫 응답에서 받은 `session_id`를 다음 요청에 보내 대화 기억과 파일 입출력을 시험한다. **릴리즈 운영 엔드포인트**, 기획서 PDF, 5분 이내 시연 영상 링크를 **12월 11일(금) 15:00 KST까지** 제출한다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [Endpoint 호출](https://docs.be-myagent.ai/provider-guide/testing/endpoints) · [공모전 제출 안내](https://arena.aifactory.space/bemyagent#dev)
+
+빌더 이용·개발·배포 문의는 카카오 고객지원에서, 공모전 운영 문의는 운영사무국에서 받는다. [빌더 고객지원](https://help-bemyagent.kakaoenterprise.com/hc/ko/requests/new) · [운영사무국 이메일](mailto:cs@aifactory.page)
+
+## 로컬 도구 서버 실행하기
+
+Python 3.11 이상과 Node.js 22 이상이 필요하다. 처음 한 번 프로젝트 폴더에서 PowerShell로 실행한다.
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd ci
+npm.cmd run build
+.\.venv\Scripts\python.exe -m joseonbae.server
+~~~
+
+**화면만 바로 사용하려면** [조선배 미리보기](http://127.0.0.1:7841/)를 연다. 파일 업로드, 역할 수정, 발표 초안 승인, 투표가 실제 프로젝트에 저장된다. 지난 프로젝트는 같은 브라우저의 첫 화면에서 다시 열 수 있다.
+
+**선택 사항 · MCPJam으로 채팅 위젯 테스트**. 로컬 위젯을 점검할 때만 서버를 켠 채 다른 PowerShell에서 아래 명령을 실행한다. MCPJam이 브라우저에 전용 링크를 연다. 로그인 후 Playground에서 테스트 모델과 joseonbae 서버를 선택한다. [MCPJam 공식 저장소](https://github.com/MCPJam/inspector)
+
+~~~powershell
+npm.cmd run chat
+~~~
+
+첫 메시지 예시
+
+> 조선배, 팀플 시작하자. 민지는 조사, 준호는 디자인을 맡고 싶고 나는 발표를 할게. 안내문은 지금 줄 수 있어. 읽고 빠진 것만 물어봐 줘.
+
+자료가 없을 때는 “안내문은 없어. 봄이랑 달이 팀원이고 12월 18일까지 교내 다회용컵 사용을 조사해. PDF 보고서와 8분 발표가 필요해”처럼 한 번에 말해도 된다. 공개 HTTPS 주소가 있으면 지원되는 ChatGPT 계정의 개발자 모드에서도 같은 서버를 연결할 수 있다. [ChatGPT 연결 안내](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+
+## 팀이 사용하는 순서
+
+1. **과제 확인** · PDF, DOCX, PPTX, HWPX, TXT, MD 파일이나 안내문 본문을 받는다. 자료에서 찾은 조건은 대표가 확인해야 반영된다. 일반 URL은 북마크로 보관한다. 텍스트가 없는 스캔은 OCR을 거친 본문이 필요하다. 파일은 개당 3 MiB, 저장하는 본문은 자료당 32,000자까지다.
+2. **필요한 질문** · 팀원과 희망 역할, 프로젝트 이름과 목적, 시작일·마감일, 산출물과 제출 양식 중 빠진 항목을 묻는다. PPT 제출만 명시된 과제는 구두 발표가 있는지 확인한다.
+3. **초안 검토** · 담당자·기한·예상 결과물이 있는 계획을 제안한다. 발표가 있으면 시간과 청중을 받고 구간별 내용·발표자·리허설을 제안한다. 발표 시간을 모르면 5분을 가정했다고 표시한다. 대표가 수정하고 승인하면 팀원들이 진행 상태를 바꿀 수 있다.
+4. **팀원 참여** · 대표가 팀 활동에서 이름별 1회용 초대 코드를 발급한다. 팀원은 자신의 브라우저에서 코드로 참여해 아이디어, 투표와 가능 시간을 기록한다. 조장 추천은 당사자가 수락할 때 확정한다. 팀원들이 같은 프로젝트에 접속하려면 모두 접근할 수 있는 서버 주소가 필요하다.
+5. **제출 준비** · 회의 결정, 담당 업무 상태, 산출물별 최종 링크와 제출 형식을 확인한다. 승인한 역할표는 Markdown으로, 팀의 마감·공통 회의 후보는 캘린더 파일로 받을 수 있다. 마감 하루 전 알림은 내려받을 때 선택한다.
+
+## 대회 빌더 연결
+
+참가자가 공유한 12월 1일 운영팀 답변은 빌더 내부 검수와 외부 MCP 주소 직접 연결을 안내했다. PlayMCP 사전 등록은 필요하지 않다. 12월 4일 공개 공급자 가이드에서 외부 MCP는 도구 목록을 읽으면 **사용 가능**이 되고, 조선배 **Agent 릴리즈는 운영자 보안 검수 후 배포**한다. Git·이미지로 MCP 서버 자체를 빌더에 띄우는 경우에는 그 서버 릴리즈도 검수받는다. 외부 MCP의 응답 시간·크기 공통 상한과 MCP Apps 위젯의 인라인 표시는 공개 문서에서 확인되지 않았다. [MCP 등록 방식](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp) · [릴리즈 검수](https://docs.be-myagent.ai/provider-guide/releases) · [조선배 검증 절차](docs/provider-guide.md)
+
+- **도구 주소** · 로컬은 http://127.0.0.1:7841/mcp 이다. 배포 시 공개 도메인에 TLS를 설정하고 같은 /mcp 경로를 전달한다. 배포 서버에는 아래 환경 변수를 설정한 뒤 서버를 시작한다. SQLite 파일은 재배포 후에도 유지되는 디스크에 둔다.
+- **인증** · API 키를 쓰면 빌더 인증 헤더 이름은 X-API-Key이다. 키 없이 시험하는 로컬 미리보기는 기본 루프백 주소에서 실행한다. 키를 설정한 배포에서는 헤더를 넣을 수 있는 호스트로 접속한다.
+- **대화 지침** · [조선배 빌더 지침](builder-instructions.md)을 빌더의 에이전트 지침에 붙여 넣는다. 로컬 MCP 호스트도 같은 파일을 사용한다. 도구는 표준 MCP 텍스트와 구조화된 결과를 함께 돌려준다. 위젯을 표시하는 호스트에서는 조선배 화면도 열린다. 대회에 제출할 주소는 빌더가 배포한 에이전트의 운영 엔드포인트이다.
+
+~~~powershell
+$env:JOSEONBAE_PUBLIC_ORIGIN = 'https://your-domain.example'
+$env:JOSEONBAE_API_KEY = '<빌더와 공유할 서버 키>'
+$env:JOSEONBAE_DB = 'D:\joseonbae-data\projects.sqlite3'
+~~~
+
+기본 실행 주소는 127.0.0.1:7841이다. 리버스 프록시가 같은 호스트에 있으면 그대로 사용한다. 컨테이너에서 수신 주소나 포트를 바꿀 때는 HOST와 PORT를 지정한다. 상태 점검 주소는 /health이다.
+
+## 선택 연동
+
+프로젝트 정보 하단에서 연결용 프로젝트 ID를 확인할 수 있다. 프로젝트마다 접근 키를 따로 발급하며, 외부 계정은 서버 설정에 지정한 프로젝트에서만 사용한다. 현재 서버 한 개가 연결할 수 있는 외부 계정은 서비스별 한 팀이다.
+
+| 기능 | 사용한 기존 도구 | 필요한 설정 |
+| --- | --- | --- |
+| Google Drive 문서 읽기 | Google의 read_file_content MCP 도구 | GOOGLE_TEAM_PROJECT에 프로젝트 ID, GOOGLE_USER_CREDENTIALS에 사용자가 승인한 OAuth authorized_user JSON 파일 경로를 설정한다. 단기 테스트는 GOOGLE_MCP_ACCESS_TOKEN도 지원한다. |
+| Google Calendar 회의 확정 | Google의 create_event, list_events MCP 도구 | 같은 OAuth 설정과 GOOGLE_TEAM_CALENDAR에 쓰기 권한이 있는 캘린더 ID가 필요하다. 전원 공통 후보를 대표가 확정하면 등록한다. |
+| Notion에 승인본 기록 | Notion 공식 REST API의 하위 블록 조회와 페이지 생성 | NOTION_TEAM_PROJECT, NOTION_TOKEN, NOTION_PARENT_ID를 설정한다. 대상 상위 페이지를 내부 연결에 공유하고 읽기·콘텐츠 추가 권한을 부여한다. |
+
+Google Cloud 프로젝트에서 사용할 Workspace API와 MCP 서비스를 활성화하고 해당 도구가 요구하는 사용자 OAuth 범위를 승인한다. 자격 증명은 서버 환경이나 별도 파일에서 읽는다. [Google Workspace MCP 설정](https://developers.google.com/workspace/guides/configure-mcp-servers) · [Drive 도구](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/read_file_content) · [Calendar 도구](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/create_event) · [Notion 연결](https://developers.notion.com/guides/connections-and-tokens/internal-connections)
+
+## 재사용한 구현과 검증
+
+통신과 위젯 연결에는 [공식 MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps SDK](https://github.com/modelcontextprotocol/ext-apps)를 사용한다. 문서 본문은 [pypdf](https://github.com/py-pdf/pypdf), [python-docx](https://github.com/python-openxml/python-docx), [python-pptx](https://github.com/scanny/python-pptx), [defusedxml](https://github.com/tiran/defusedxml)을 사용해 읽는다. 일정 파일 생성은 [ics](https://github.com/adamgibbons/ics)가 담당한다. 이 저장소에는 팀별 권한, 질문 순서, 제출 조건 검증과 역할 배분을 구현했다.
+
+~~~powershell
+npm.cmd run build
+.\.venv\Scripts\python.exe -m pip install playwright
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -v
+~~~
+
+테스트는 임시 데이터베이스에서 실제 MCP 연결과 브라우저 위젯을 실행한다. Google·Notion 호출은 공개된 입출력 형식에 맞춘 모의 응답으로 검증한다. 실제 계정에서 문서를 읽거나 일정을 쓰는 데에는 위 계정 설정이 필요하다.

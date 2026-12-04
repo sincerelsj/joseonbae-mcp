@@ -1,0 +1,32 @@
+import { createEvents } from "ics";
+
+function serialize(events) {
+  const {error,value}=createEvents(events);
+  if(error) throw Error("캘린더 파일을 만들지 못했습니다. 날짜와 시간을 확인해 주세요.");
+  return value;
+}
+
+function day(value) { return value.slice(0,10).split("-").map(Number); }
+
+export function meetingCalendar(v,slot) {
+  return serialize([{uid:v.project_id+"-"+Date.parse(slot.start)+"@joseonbae",
+    title:(v.brief.title||"팀플")+" 회의", start:Date.parse(slot.start),end:Date.parse(slot.end),
+    startOutputType:"utc",endOutputType:"utc",productId:"조선배"}]);
+}
+
+export function deadlineCalendar(v,plan,remind) {
+  const dates = [];
+  if(v.brief.due_date) dates.push({id:"submission",due:v.brief.due_date,title:"프로젝트 제출",description:v.brief.submission_format||""});
+  if(v.presentation && v.brief.presentation_date) dates.push({id:"presentation",due:v.brief.presentation_date,title:"구두 발표",description:v.brief.audience||""});
+  if(!v.plan_outdated) {
+    for(const task of plan.tasks.filter(t=>t.status!=="완료")) {
+      dates.push({id:plan.id+"-"+task.id,due:task.due,title:task.title+" · "+task.owner,description:task.output});
+    }
+  }
+  return serialize(dates.map(item=>{
+    const next=new Date(item.due+"T00:00:00Z"); next.setUTCDate(next.getUTCDate()+1);
+    return {uid:v.project_id+"-"+item.id+"@joseonbae", title:item.title,
+      description:item.description, start:day(item.due),end:day(next.toISOString()),productId:"조선배",
+      ...(remind?{alarms:[{action:"display",description:item.title+" 하루 전",trigger:{days:1,before:true}}]}:{})};
+  }));
+}
