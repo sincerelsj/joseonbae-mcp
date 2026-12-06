@@ -101,7 +101,9 @@ def result(key, notice="", *, show_notice=False):
         lines.append(f"제출 점검 · {item['name']} · {item['evidence'] or item['local_path'] or '최종 파일·링크 미등록'}")
     if v["minutes"]:
         lines.append("최근 회의 결정 · " + " / ".join(v["minutes"][-1]["decisions"]))
-    if v["intake"]["next"]:
+    if v["access"] == "member" and not plan:
+        lines.append("대표가 계획을 준비하고 있어요. 팀에 보탤 아이디어나 맡고 싶은 역할을 남겨 주세요.")
+    elif v["access"] == "owner" and v["intake"]["next"]:
         lines.append(v["intake"]["next"]["prompt"])
     elif not plan:
         lines.append("역할·일정·산출물 초안을 제안할 수 있습니다.")
@@ -202,11 +204,16 @@ def export_project_folder(project_key: str, mode: Literal["list", "read", "zip"]
 
 
 @tool()
-def update_brief(project_key: str, fields: Brief, expected_revision: int | None = None) -> types.CallToolResult:
+def update_brief(project_key: str, fields: Brief, expected_revision: int | None = None,
+                 expected_brief_version: str | None = None) -> types.CallToolResult:
     """대표가 확인한 프로젝트 조건만 갱신합니다. members·deliverables는 전체 목록으로 전달합니다.
-    발표 시간 '미정'은 presentation_minutes=null, 자료 없음은 reference_status='none'입니다."""
-    with store.room(project_key, write=True, expected=expected_revision) as r:
+    발표 시간 '미정'은 presentation_minutes=null, 자료 없음은 reference_status='none'입니다.
+    조회한 brief_version을 expected_brief_version에 넣으면 팀원이 아이디어를 올리는 동안에도 조건을 저장할 수 있습니다."""
+    whole_project_revision = expected_revision if expected_brief_version is None else None
+    with store.room(project_key, write=True, expected=whole_project_revision) as r:
         r.owner()
+        if expected_brief_version is not None and expected_brief_version != store.brief_version(r.state):
+            raise ValueError(store.REVISION_CONFLICT)
         merge_brief(r.state, fields)
     return result(project_key, "프로젝트 정보를 저장했습니다.")
 

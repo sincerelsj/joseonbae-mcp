@@ -49,9 +49,11 @@ function AssignmentReview({v, call, draft}) {
   </section>;
 }
 
-export function Plan({v,call,ask,goIntake,saveFile}) {
+export function Plan({v,call,ask,goIntake,saveFile,onTeam}) {
   const [editing,setEditing]=useState(false),[remind,setRemind]=useState(false);
   const own=v.access==="owner", plan=v.draft || v.plan, draft=!!v.draft;
+  if (!plan && !own) return <section className="card empty"><h2>대표가 분담 초안을 준비하고 있어요.</h2>
+    <p>지금 팀과 아이디어나 맡고 싶은 역할을 나눌 수 있어요.</p><button onClick={onTeam}>아이디어·희망 역할 남기기</button></section>;
   if (!plan) return <section className="card empty"><h2>{v.intake.next?"먼저 프로젝트 조건을 알려 주세요":"역할과 일정을 제안할 준비가 됐어요"}</h2>
     <p>{v.intake.next?v.intake.next.prompt:"팀원별 역할과 기간을 반영한 업무 계획을 만듭니다."}</p>
     {own&&!v.intake.next&&<label><input type="checkbox" disabled={v.member_review_started} checked={!!v.brief.member_review_required}
@@ -87,18 +89,38 @@ export function Plan({v,call,ask,goIntake,saveFile}) {
       <p className="muted">{plan.presentation_date && "구두 발표일 " + plan.presentation_date + " · "}{plan.audience || "청중 미정"}</p><ol className="slides">{plan.slides.map((s,i)=><li key={i}><div><strong>{s.title}</strong><p>{s.point}</p></div><span>{s.speaker}<small>{Math.floor(s.seconds/60)}분 {s.seconds%60}초</small></span></li>)}</ol></section>}</div>;
 }
 
+function DeliverableLocation({item, call}) {
+  const [draft, setDraft] = useState(null);
+  const saved = item.evidence || item.local_path || "";
+  const value = draft ?? saved;
+  const unchanged = value.trim() === saved;
+
+  async function submit(event) {
+    event.preventDefault();
+    const location = value.trim();
+    if (!location || unchanged) return;
+    const fields = /^https?:\/\//i.test(location) ? {evidence_url: location} : {local_path: location};
+    if (await call("record_deliverable", {deliverable: item.name, ...fields})) setDraft(null);
+  }
+
+  return <form className="evidence" onSubmit={submit}>
+    <label>{item.name}<input required placeholder="06-제출/최종보고서.pdf 또는 공유 URL"
+      value={value} onChange={event=>setDraft(event.target.value)} /></label>
+    <button disabled={!value.trim() || unchanged}>{saved && unchanged ? "위치 저장됨" : "파일 위치 저장"}</button>
+    {item.evidence && unchanged && <a target="_blank" rel="noreferrer" href={item.evidence}>등록한 자료 열기 ↗</a>}
+  </form>;
+}
+
 export function Checklist({v,call}) {
-  const [links,setLinks]=useState({});
+  const items = v.checklist.items;
+  const missing = items.filter(item=>!item.evidence && !item.local_path);
   return <section className="card stack"><h2>제출 점검</h2><p>{v.checklist.format||"제출 양식을 입력하면 여기에 표시됩니다."}</p>
     {v.checklist.requirements&&<p className="suggest">{v.checklist.requirements}</p>}
     {v.plan&&<p>남은 업무 <strong>{v.checklist.open_tasks}개</strong></p>}
-    {!v.checklist.items.length&&<p className="muted">프로젝트에 산출물 종류를 먼저 알려 주세요.</p>}
-    {v.checklist.items.map(x=><form className="evidence" key={x.name} onSubmit={e=>{
-      e.preventDefault();
-      const value=(links[x.name]??(x.evidence||x.local_path||"")).trim();
-      call("record_deliverable",{deliverable:x.name,...(/^https?:\/\//i.test(value)?{evidence_url:value}:{local_path:value})});
-    }}>
-      <label>{x.name}<input required placeholder="06-제출/최종보고서.pdf 또는 공유 URL" value={links[x.name]??(x.evidence||x.local_path||"")} onChange={e=>setLinks({...links,[x.name]:e.target.value})}/></label>
-      <button>파일 위치 저장</button>{x.evidence&&<a target="_blank" rel="noreferrer" href={x.evidence}>등록한 자료 열기 ↗</a>}</form>)}
+    {items.length ? <p className="suggest" role="status">
+      파일 위치 {items.length - missing.length}/{items.length}개 저장
+      {missing.length ? " · 남은 항목은 " + missing.map(item=>item.name).join(", ") : " · 지정된 제출처에서 접수 여부를 확인해 주세요."}
+    </p> : <p className="muted">프로젝트에 산출물 종류를 먼저 알려 주세요.</p>}
+    {items.map(item=><DeliverableLocation key={item.name} item={item} call={call}/>)}
   </section>;
 }

@@ -22,7 +22,8 @@ const bridge = {
       latest = value;
       // Keep the host's next conversational turn in sync with changes made in the form.
       await app.updateModelContext({ content: [{ type: "text", text: JSON.stringify({
-        project_key: value.project_key, revision: value.revision, next: value.intake.next,
+        project_key: value.project_key, revision: value.revision, access: value.access, actor: value.actor,
+        next: value.access === "owner" ? value.intake.next : null,
         draft_id: value.draft?.id, plan_id: value.plan?.id,
       }) }] }).catch(() => {});
     }

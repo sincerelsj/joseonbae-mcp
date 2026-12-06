@@ -11,6 +11,14 @@ import sqlite3
 from .workflow import (KST, assignment_members, checklist, fresh_project, meeting_options, names,
                        preference_conflicts, presentation, questions, stable_id, workload)
 
+REVISION_CONFLICT = "다른 변경이 먼저 저장됐습니다. 새로고침해 최신 내용을 확인해 주세요."
+
+
+def brief_version(state):
+    """Track the conditions and decisions that editing the brief could replace."""
+    return stable_id([state["brief"], state["topic"], state["draft"], state["plan"],
+                      [ref["id"] for ref in state["references"]], state.get("member_review_started", False)])
+
 
 def db():
     path = Path(os.environ.get("JOSEONBAE_DB", "data/projects.sqlite3"))
@@ -102,7 +110,7 @@ def room(key, *, write=False, expected=None):
             if not row:
                 raise ValueError("접근할 수 없는 프로젝트입니다.")
             if expected is not None and expected != row["revision"]:
-                raise ValueError("다른 변경이 먼저 저장됐습니다. 새로고침해 최신 내용을 확인해 주세요.")
+                raise ValueError(REVISION_CONFLICT)
             state = json.loads(row["state"])
             if row["kind"] == "member" and row["actor"] not in names(state):
                 raise ValueError("현재 팀원에게만 접근 권한이 있습니다.")
@@ -140,7 +148,7 @@ def view(key):
                 "preferences": s.get("preferences", {}), "assignment_members": assignment_members(s) if s["draft"] else [],
                 "preference_conflicts": preference_conflicts(s),
                 "workload": workload(s["draft"] or s["plan"], names(s), s.get("preferences", {})),
-                "brief": s["brief"], "intake": questions(s["brief"]), "presentation": bool(presentation(s["brief"])),
+                "brief": s["brief"], "brief_version": brief_version(s), "intake": questions(s["brief"]), "presentation": bool(presentation(s["brief"])),
                 "references": refs, "date_conflicts": conflicting_dates(s["brief"], refs),
                 "ideas": s["ideas"], "polls": polls, "topic": s["topic"],
                 "draft": s["draft"], "plan": s["plan"],

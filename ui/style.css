@@ -100,4 +100,5 @@ input[type=checkbox]{width:auto;accent-color:#204e42}
 .embedded .top{min-height:48px}
 .embedded .projecthead{margin:16px 0}
 @media(max-width:710px){.columns,.welcome{grid-template-columns:1fr}.shell{padding:0 12px 20px}.welcome{margin:18px 0}.welcome-main,.welcome-side{padding:22px}.projecthead{align-items:flex-start;flex-direction:column;gap:8px}.top{min-height:52px}.facts{gap:14px}.tasklist>div,.slides li{flex-wrap:wrap}.pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:390px){.wordmark{display:none}nav{gap:0}nav button{padding:8px 9px}.pair{grid-template-columns:1fr}}
+@media(max-width:480px){nav{flex-wrap:wrap;gap:2px}nav button{padding:8px 9px}}
+@media(max-width:390px){.wordmark{display:none}.pair{grid-template-columns:1fr}}

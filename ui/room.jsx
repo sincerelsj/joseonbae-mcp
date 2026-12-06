@@ -6,7 +6,10 @@ import { ProjectFolder } from "./folder.jsx";
 
 export function unpack(result) {
   const text = (result.content || []).filter(x=>x.type==="text").map(x=>x.text).join("\n");
-  if (result.isError) throw Error(text || "도구 호출에 실패했습니다.");
+  if (result.isError) {
+    if (/\bvalidation errors? for \w+/i.test(text)) throw Error("입력한 값의 형식이 맞지 않아요. 날짜·숫자와 필수 항목을 확인한 뒤 다시 저장해 주세요.");
+    throw Error(text.replace(/^Error executing tool [\w.-]+:\s*/i, "") || "처리하지 못했어요. 다시 시도해 주세요.");
+  }
   if (result.structuredContent) {
     const archive = (result.content || []).find(item => item.type === "resource" && item.resource.mimeType === "application/zip");
     return archive ? {...result.structuredContent, archive: archive.resource} : result.structuredContent;
@@ -25,7 +28,7 @@ function readTabRoles() {
 export function ProjectRoom({ bridge }) {
   const [v,setV]=useState(null),[tab,setTab]=useState(tabs[0]),[busy,setBusy]=useState(false),[error,setError]=useState(""),
     [join,setJoin]=useState(false),[code,setCode]=useState(""),[savedKey,setSavedKey]=useState(()=>bridge.host?"":localStorage.getItem(memoryKey)||"");
-  const current=useRef(null), locked=useRef(false);
+  const current=useRef(null), locked=useRef(false), errorBox=useRef(null);
   const [localRoles,setLocalRoles]=useState(()=>bridge.host ? null : readTabRoles());
   const accept=useCallback(value=>{
     if(!value?.project_key) return;
@@ -44,6 +47,7 @@ export function ProjectRoom({ bridge }) {
     }
   },[bridge]);
   useEffect(()=>bridge.subscribe(accept),[bridge,accept]);
+  useEffect(()=>{if(error) errorBox.current?.focus();},[error]);
   async function call(name,args={}) {
     if(locked.current)return null;
     locked.current=true;setBusy(true);setError("");
@@ -80,12 +84,12 @@ export function ProjectRoom({ bridge }) {
     try {setError("");await bridge.saveFile(name,type,make());}
     catch(e){setError(e.message||"파일을 내려받지 못했습니다.");}
   }
-  const shared=v?{v,call,ask:bridge.ask?ask:null,saveFile}:{};
+  const shared=v?{v,call,ask:bridge.ask?ask:null,saveFile,onTeam:()=>setTab(tabs[2])}:{};
   return <main className={bridge.host?"shell embedded":"shell"}>
     <header className="top"><div className="brand"><span className="book" aria-hidden="true">조</span>조선배<span className="wordmark">팀 프로젝트</span></div>
       {v ? <div className="actions"><button className="quiet" onClick={()=>call("get_project")} disabled={busy}>새로고침</button>
         {!bridge.host&&<button className="quiet" onClick={home}>처음으로</button>}</div> : <small>{bridge.host?"팀 프로젝트":"로컬 미리보기"}</small>}</header>
-    {error&&<div role="alert" className="error">{error}<button className="quiet" onClick={()=>setError("")} aria-label="오류 닫기">×</button></div>}
+    {error&&<div ref={errorBox} role="alert" tabIndex={-1} className="error">{error}<button className="quiet" onClick={()=>setError("")} aria-label="오류 닫기">×</button></div>}
     {v?.connection_notice && <p className="suggest" role="status">{v.connection_notice}</p>}
     {busy&&<div className="progressline" role="status" aria-label="처리 중"/>}
     {!v ? <section className="welcome"><div className="welcome-main"><h1>팀플, 어디부터<br/>시작할까요?</h1>

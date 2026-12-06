@@ -33,6 +33,19 @@ def full(**changes):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_intake_allows_member_activity_and_keeps_conflicting_brief_edits_separate(self):
+        key = data(api.create_project())["project_key"]
+        before = data(api.get_project(key))
+        api.add_idea(key, "요일별로 비교")
+        with self.assertRaisesRegex(ValueError, "다른 변경"):
+            api.update_brief(key, Brief(title="첫 제목"), before["revision"])
+        saved = data(api.update_brief(key, Brief(title="첫 제목"), before["revision"], before["brief_version"]))
+        self.assertIn("요일별로 비교", saved["ideas"])
+        self.assertEqual(saved["brief"]["title"], "첫 제목")
+        with self.assertRaisesRegex(ValueError, "다른 변경"):
+            api.update_brief(key, Brief(title="다른 제목"), before["revision"], before["brief_version"])
+        self.assertEqual(data(api.get_project(key))["brief"]["title"], "첫 제목")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
