@@ -67,7 +67,7 @@ def token():
     from google.oauth2.credentials import Credentials
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("type") != "authorized_user":
-        raise ValueError("Google 사용자 OAuth 자격 증명 파일이 필요합니다.")
+        raise ValueError("이 팀에서는 Google 연결을 쓸 수 없어요. 내 Claude에서 Google을 선택하거나 파일로 진행하세요.")
     credentials = Credentials.from_authorized_user_info(data)
     if not credentials.valid:
         credentials.refresh(Request())
@@ -110,7 +110,7 @@ async def import_drive(key, file_id, title):
     with room(key) as r:
         r.owner()
         if not capabilities(r.pid)["drive_enabled"]:
-            raise ValueError("이 팀에 연결된 Google Workspace 계정이 없습니다.")
+            raise ValueError("공용 Drive 연결이 없어요. 자료를 직접 첨부하거나 내 Claude에서 해당 파일만 선택하세요.")
     if not re.fullmatch(r"[\w-]{5,200}", file_id, re.ASCII):
         raise ValueError("Google Drive 공유 URL에서 파일 ID만 입력해 주세요.")
     value = await remote_tool(DRIVE, "read_file_content", {"fileId": file_id, "includeComments": False})
@@ -145,7 +145,7 @@ async def book(key, start, duration, retry_if_missing=False):
     with room(key, write=True) as r:
         r.owner()
         if not capabilities(r.pid)["calendar_enabled"]:
-            raise ValueError("이 프로젝트의 팀 캘린더를 설정해 주세요.")
+            raise ValueError("공용 캘린더가 없어요. 프로젝트 폴더에서 일정 파일을 받거나 내 Claude에서 개인 일정을 준비하세요.")
         if start.tzinfo is None:
             raise ValueError("확정할 시각에 시간대를 포함해 주세요.")
         at = start.astimezone(KST).isoformat()

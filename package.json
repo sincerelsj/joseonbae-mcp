@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node ui/build.mjs",
+    "desktop": "node ui/build.mjs --personal && python desktop/package.py",
     "chat": "npx --yes @mcpjam/inspector@3.27.2 --url http://127.0.0.1:7841/mcp --name joseonbae --tab playground",
     "start": "python -m joseonbae.server"
   },

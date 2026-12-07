@@ -25,7 +25,7 @@ def block(kind, text):
 def publish(key, plan_id, retry_if_missing=False):
     token, parent = os.getenv("NOTION_TOKEN"), os.getenv("NOTION_PARENT_ID")
     if not token or not parent:
-        raise ValueError("서버에 Notion 내부 연결 토큰과 공유한 상위 페이지 ID를 설정해 주세요.")
+        raise ValueError("이 팀에는 공용 Notion 연결이 없어요. 작업표를 받거나 내 Claude에서 Notion을 선택하세요.")
     attempt = uuid.uuid4().hex
     with room(key, write=True) as r:
         r.owner()

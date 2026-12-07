@@ -40,7 +40,7 @@ function Sharing({v,call,go,saveFile}) {
   const [preview,set]=useState(null);
   const owner=v.access==="owner";
   const approved=!!v.plan&&!v.draft&&!v.plan_outdated;
-  const services=[["Notion",v.notion_enabled,"작업표 받기"],["Slack",v.slack_enabled,"공지 복사"],["Google Drive",v.drive_enabled,"파일 직접 등록"],["Google Calendar",v.calendar_enabled,"일정 파일 받기"]];
+  const services=[["Notion",v.notion_enabled],["Slack",v.slack_enabled],["Google Drive",v.drive_enabled],["Google Calendar",v.calendar_enabled]];
   async function previewPost() {
     const next=await call("preview_slack");
     if(next?.status==="preview") await call("get_project");
@@ -53,14 +53,10 @@ function Sharing({v,call,go,saveFile}) {
   }
   const taskList=()=>["# "+v.brief.title,v.brief.purpose,v.brief.success_criteria,...v.plan.tasks.map(t=>
     "- ["+(t.status==="완료"?"x":" ")+"] "+[t.due,t.owner,t.title,t.output].join(" · "))].filter(Boolean).join("\n\n");
-  return <section className="card stack"><h2>팀 도구 연결</h2>
-    <div className="connections">{services.map(([name,enabled,alt])=><div key={name}><strong>{name}</strong>
-      <small>{enabled?"팀 설정 있음":"미연결 · "+alt}</small></div>)}</div>
-    <small>계정이 없어도 로컬 파일로 계속할 수 있어요. 설정된 서비스의 실제 권한은 요청할 때 확인합니다.</small>
-    {owner&&<details><summary>팀 전용 연결 설정</summary>
-      <p>서버 관리자는 이 프로젝트 ID와 공유 대상을 지정하세요. 토큰은 서버 시크릿에만 보관하세요.</p><code>{v.project_id}</code>
-      <p>Notion은 연결에 공유한 상위 페이지, Slack은 봇을 초대한 채널이 필요해요. 개인 계정 정보는 입력하지 마세요.</p>
-    </details>}
+  return <section className="card stack"><h2>내 앱에서 이어가기</h2>
+    <p>회의 준비와 자료 정리는 계정 연결 없이 가능해요. Notion·Slack·Google은 필요할 때 본인 Claude에서 연결하세요.</p>
+    <button onClick={()=>go(6)}>내 Claude에서 할 일 고르기</button>
+    {services.some(([,enabled])=>enabled)&&<small>기존 팀 공용 연결 · {services.filter(([,enabled])=>enabled).map(([name])=>name).join(", ")}. 개인 Claude와 별도예요.</small>}
     {!approved?<p>대표가 최신 계획을 승인하면 공지와 작업표를 준비해요.</p>:<>
       <div className="actions">
         {v.notion_url?<a href={v.notion_url} target="_blank" rel="noreferrer">Notion에서 열기 ↗</a>:owner&&v.notion_enabled&&

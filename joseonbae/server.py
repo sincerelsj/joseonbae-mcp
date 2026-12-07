@@ -27,7 +27,7 @@ from .workflow import (KST, Brief, Long, Name, RolePreferences, Short, Slide, Ta
 ROOT = Path(__file__).resolve().parents[1]
 WIDGET = "ui://joseonbae/project-room-v1.html"
 MIME = "text/html;profile=mcp-app"
-GuideTopic = Literal["meetings", "roles", "brainstorming", "schedule", "participation", "research", "review", "interaction", "production"]
+GuideTopic = Literal["meetings", "roles", "brainstorming", "schedule", "participation", "research", "review", "interaction", "production", "personal"]
 REOPEN_NOMINATIONS = "후보 다시 논의"
 INSTRUCTIONS = (ROOT / "builder-instructions.md").read_text(encoding="utf-8")
 
@@ -139,7 +139,7 @@ def start_team_project() -> str:
 
 @tool(read=True, widget=False)
 def read_team_guide(topic: GuideTopic) -> dict:
-    """빌더 Knowledge를 쓸 수 없을 때 회의·역할·발상·일정·미응답·자료 조사·검토·UI·산출물 제작(production) 지침을 읽습니다."""
+    """회의·역할·발상·일정·미응답·자료 조사·검토·UI·산출물(production)·내 Claude와 계정 없는 사용법(personal)을 읽습니다."""
     if topic not in get_args(GuideTopic):
         raise ValueError("준비된 운영 주제 중 하나를 선택해 주세요.")
     text = (ROOT / "builder" / "knowledge" / (topic + ".md")).read_text(encoding="utf-8")

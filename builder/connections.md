@@ -1,16 +1,29 @@
 # 조선배 계정·연결 준비표
 
+## 학생이 사용하는 기본 경로
+
+[개인용 안내](knowledge/personal.md)에서 필요한 한 가지만 고른다. 외부 앱 설정은 0개로 시작한다. 새 팀에 서버 시크릿이나 프로젝트 식별자를 요구하지 않는다.
+
+| 환경 | 시작 방법 | 실제로 실행되는 곳 |
+| --- | --- | --- |
+| PC만 사용 | 개인용 묶음의 joseonbae-offline.html을 열고 회의 메모·아이디어를 입력한다. | 브라우저에서 직접 편집하고 요청문 또는 일정 파일로 저장한다. |
+| 기본 Claude | 빌더의 답변 또는 프로젝트의 **내 Claude**에서 골라 복사한다. | 본인 Claude 대화에 넣고 회의자료, 아이디어 비교표, 아티팩트를 만든다. |
+| Claude Desktop | 개인용 묶음의 joseonbae.mcpb를 한 번 설치한다. | 지원되는 대화에 MCP Apps 화면을 열고 사용자가 요청을 전달한다. |
+| 개인 앱과 반복 작업 | 본인 Claude의 Connectors에서 필요한 앱만 선택한다. 반복 작업은 Scheduled에서 확정한다. | 본인 계정에 허용된 작업만 실행한다. 빌더에서는 개인 앱 연결 여부를 알 수 없다. |
+
+아래 서버 설정 표는 기존 공용 연결을 보유한 배포본을 유지보수할 때만 참조한다. 학생용 흐름과 개인 Claude에서는 사용하지 않는다.
+
 ## 12월 7일 개발본에서 확인한 연결
 
 | 기능 | 현재 범위 | 실제 사용 전 확인 |
 | --- | --- | --- |
-| 대화와 검색 | 기본 Claude Sonnet과 Qwen 임베딩으로 9개 문서를 검색한다. GPT 추가는 보류했다. | [Model Connectors](https://docs.be-myagent.ai/provider-guide/flow/editor/models)에서 키를 넣는 모델은 워크스페이스 단위다. 개인 키를 채팅에 입력하지 않는다. |
+| 대화와 검색 | 기본 Claude Sonnet과 Qwen 임베딩으로 10개 문서를 검색한다. GPT 추가는 보류했다. | [Model Connectors](https://docs.be-myagent.ai/provider-guide/flow/editor/models)에서 키를 넣는 모델은 워크스페이스 단위다. 개인 키를 채팅에 입력하지 않는다. |
 | 공식 기술 문서·코드 샘플 | [Microsoft Learn](https://learn.microsoft.com/en-us/training/support/mcp)의 검색·본문·코드 예제 3개를 에이전트의 도구 포트에 연결했다. | 공개 기술 키워드로 검색한다. Office 문서 검색과 PPTX 파일 생성은 별도 작업이다. |
 | 공개 저장소 | [DeepWiki](https://docs.devin.ai/work-with-devin/deepwiki-mcp)의 read_wiki_structure와 read_wiki_contents를 연결했다. | 공개 GitHub 저장소명만 사용한다. 미색인 저장소는 원문과 라이선스를 직접 확인한다. 코드 푸시·비공개 저장소 접근 권한은 부여하지 않는다. |
 | 일정·길이 | 빌더 기본 현재 날짜와 계산기를 연결했다. | Asia/Seoul의 오늘을 먼저 확인한다. 각 작업의 의존 순서와 발표·영상 합계를 검산한다. |
-| 팀별 외부 계정 | Notion·Slack·Drive·Calendar는 아래 서버 설정이 있어야 쓸 수 있다. | 팀을 만들고 **제작·연결 → 팀 전용 연결 설정**에서 프로젝트 ID를 확인한다. 서비스별로 서버 한 대에 지정한 한 프로젝트까지 지원한다. 학생마다 로그인할 필요가 없다. |
+| 개인 외부 계정 | Notion·Slack·Drive·Calendar를 학생 본인의 Claude에서 선택한다. | 권한이 없으면 표·공지 초안·파일·ICS로 계속한다. |
 
-### 한 팀에 Slack 공지 연결
+### 부록 · 기존 공용 Slack 연동 유지보수
 
 1. 관리자는 [Slack 앱 설정](https://api.slack.com/apps)에서 팀 앱에 봇 권한 [chat:write](https://docs.slack.dev/reference/methods/chat.postMessage/)를 부여하고 해당 워크스페이스에 설치한다. 공지할 채널에만 앱을 초대한다. 채널 정보에서 채널 ID를 확인한다.
 2. 빌더의 **조선배 팀 프로젝트 MCP 서버**에서 시크릿에 `SLACK_BOT_TOKEN`, 환경 변수에 `SLACK_TEAM_PROJECT`와 `SLACK_CHANNEL_ID`를 지정한다. 첫 번째 ID는 조선배 프로젝트 ID, 두 번째는 Slack 채널 ID다. DM과 임의 채널 입력은 받지 않는다. Notion은 `NOTION_TOKEN`을 시크릿에, `NOTION_PARENT_ID`와 `NOTION_TEAM_PROJECT`를 환경 변수에 설정한다. [Notion 페이지 생성](https://developers.notion.com/reference/post-page)과 [빌더 MCP 설정](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp)을 참고한다.
@@ -30,7 +43,7 @@
 | --- | --- | --- |
 | **출품 필수 · Be My Agent 빌더** | 참가 대표가 등록한 이메일로 초대를 받아 첫 비밀번호를 설정한다. 함께 제작할 개발자가 있으면 조직과 워크스페이스에 초대한다. | 해당 워크스페이스에서 Agent를 만들 수 있어야 한다. 첫 초대를 계속 받지 못하면 빌더 고객지원에 재발송을 요청한다. [로그인 안내](https://docs.be-myagent.ai/provider-guide/account/login) · [빌더 고객지원](https://help-bemyagent.kakaoenterprise.com/hc/ko/requests/new) |
 | **조선배 필수 · 자체 MCP** | Git 빌드는 저장소 읽기 토큰을 준비한다. 외부 연결을 택하면 운영 중인 HTTPS `/mcp` 주소와 필요한 인증 헤더를 준비한다. 두 방식 모두 SQLite 파일을 유지할 공간이 필요하다. | 빌더 **리소스 → MCP Server → MCP Server 생성**에서 방식을 선택한다. 자체 빌드는 검수·배포 후 **운영 중**, 외부 연결은 **사용 가능** 상태에서 팀 생성·재조회를 확인한다. [MCP 등록 가이드](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp) |
-| **대화·Knowledge · 빌더 안에서 설정** | 제작자가 같은 워크스페이스에서 도구 호출 지원 대화 모델과 한국어 문서를 검색할 임베딩 모델을 확인한다. 운영자 제공 모델을 쓸 때 개인 GPT·Claude API 키나 별도 벡터 DB 계정은 필요 없다. 자체 모델을 선택할 때만 해당 제공자의 자격 증명을 준비한다. | 대화 모델을 에이전트 카드에 지정하고, 임베딩으로 [운영 문서 9개](knowledge/)를 색인한다. **처리 완료** 후 Knowledge를 도구 모드로 연결하고 실제 질문에서 근거 문단을 확인한다. [모델](https://docs.be-myagent.ai/provider-guide/flow/editor/models) · [Knowledge](https://docs.be-myagent.ai/provider-guide/flow/editor/knowledge) |
+| **대화·Knowledge · 빌더 안에서 설정** | 제작자가 같은 워크스페이스에서 도구 호출 지원 대화 모델과 한국어 문서를 검색할 임베딩 모델을 확인한다. 운영자 제공 모델을 쓸 때 개인 GPT·Claude API 키나 별도 벡터 DB 계정은 필요 없다. 자체 모델을 선택할 때만 해당 제공자의 자격 증명을 준비한다. | 대화 모델을 에이전트 카드에 지정하고, 임베딩으로 [운영 문서 10개](knowledge/)를 색인한다. **처리 완료** 후 Knowledge를 도구 모드로 연결하고 실제 질문에서 근거 문단을 확인한다. [모델](https://docs.be-myagent.ai/provider-guide/flow/editor/models) · [Knowledge](https://docs.be-myagent.ai/provider-guide/flow/editor/knowledge) |
 | **Notion 승인본 · 기획서의 킥오프 시연** | Notion 워크스페이스 **소유자**가 내부 연결을 만들고, 연결에 시연용 상위 페이지의 읽기·콘텐츠 추가 권한을 준다. | 조선배 서버가 Notion 공식 REST API로 승인 버전의 하위 페이지를 만든다. 같은 승인본을 다시 요청하면 한 페이지여야 한다. 미연결 시 승인본 조회와 계획 Markdown을 제공한다. [Notion 내부 연결](https://developers.notion.com/guides/connections-and-tokens/internal-connections) |
 | **Drive 원문 가져오기 · 선택** | Google 계정 소유자가 시험할 문서를 열 수 있어야 한다. Cloud 프로젝트를 설정할 권한자와 협력해 해당 OAuth 앱에 읽기를 승인한다. | 조선배 서버에서 Google Drive MCP를 호출한다. 대표가 지정한 파일 ID의 본문 한 구절까지 확인한다. 미연결 시 파일 첨부·본문 붙여넣기를 사용한다. 일반 링크만 주면 북마크로 보관한다. [Drive 도구](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/read_file_content) |
 | **Calendar 일정 등록 · 선택** | Drive와 같은 Google 계정·Cloud 프로젝트를 쓸 수 있다. 팀 캘린더 ID, 해당 계정의 일정 쓰기 권한, OAuth 일정 범위가 필요하다. Calendar만 선택해도 된다. | 팀원이 입력한 가능 시간으로 공통 후보를 먼저 계산한다. 대표가 확정하면 조선배 서버가 Google Calendar MCP로 한 건을 등록한다. 미연결 시 후보표와 캘린더 파일(ICS)을 사용한다. [Calendar 도구](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/create_event) |

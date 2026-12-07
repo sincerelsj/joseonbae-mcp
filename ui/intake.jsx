@@ -149,5 +149,5 @@ export function Intake({ v, call, ask, onPlan, onTeam }) {
     return <div key={k}><dt>{labels[k]}{own&&<button className="textbutton" aria-label={labels[k]+" 수정"} onClick={()=>setEditing(editing===k?"":k)}>수정</button>}</dt><dd>{val!=null && val!=="" && (!Array.isArray(val)||val.length)?display(val,k):"미정"}</dd>
       {editing===k && <Fields field={k} brief={b} save={save} cancel={()=>setEditing("")}/>}</div>;
   })}{b.leader&&<div><dt>수락한 조장</dt><dd>{b.leader}</dd></div>}</dl>
-    {own&&<details className="reference"><summary>외부 서비스 연결용 프로젝트 ID</summary><code>{v.project_id}</code></details>}</aside></div>;
+    </aside></div>;
 }

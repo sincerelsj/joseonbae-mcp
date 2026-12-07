@@ -4,6 +4,8 @@ import { Checklist, Plan } from "./plan.jsx";
 import { Team } from "./team.jsx";
 import { ProjectFolder } from "./folder.jsx";
 import { Studio } from "./studio.jsx";
+import { Personal } from "./personal.jsx";
+import { projectBrief } from "./personal.js";
 
 export function unpack(result) {
   const text = (result.content || []).filter(x=>x.type==="text").map(x=>x.text).join("\n");
@@ -17,7 +19,7 @@ export function unpack(result) {
   }
   try { return JSON.parse(text); } catch { return {text}; }
 }
-const tabs = ["프로젝트","계획·발표","팀 활동","제출 점검","프로젝트 폴더","제작·연결"];
+const tabs = ["프로젝트","계획·발표","팀 활동","제출 점검","프로젝트 폴더","제작·연결","내 Claude"];
 const memoryKey = "joseonbae-local-project";
 const roleMemoryKey = "joseonbae-local-tab-roles";
 
@@ -133,7 +135,7 @@ export function ProjectRoom({ bridge }) {
         {localRoles?.projectId===v.project_id && <div className="actions"><button disabled={busy}
           onClick={()=>call("get_project",{project_key:v.access==="owner"?localRoles.member:localRoles.owner})}>
           {v.access==="owner" ? localRoles.actor+" 팀원 화면 열기" : "대표 화면으로 돌아가기"}</button></div>}
-        <nav aria-label="프로젝트 메뉴">{[0,1,2,5,3,4].map(i=><button key={tabs[i]} aria-current={tabs[i]===tab?"page":undefined} onClick={()=>setTab(tabs[i])}>{tabs[i]}</button>)}</nav>
+        <nav aria-label="프로젝트 메뉴">{[0,1,2,5,6,3,4].map(i=><button key={tabs[i]} aria-current={tabs[i]===tab?"page":undefined} onClick={()=>setTab(tabs[i])}>{tabs[i]}</button>)}</nav>
         <fieldset disabled={busy} className="workspace" key={v.project_key}>
           {tab===tabs[0]&&<Intake {...shared} onPlan={()=>setTab(tabs[1])}/>}
           {tab===tabs[1]&&<Plan {...shared} goIntake={()=>setTab(tabs[0])}/>}
@@ -141,6 +143,7 @@ export function ProjectRoom({ bridge }) {
           {tab===tabs[3]&&<Checklist {...shared}/>}
           {tab===tabs[4]&&<ProjectFolder key={v.project_key} v={v} callProject={call} bridge={bridge}/>}
           {tab===tabs[5]&&<Studio {...shared} bridge={bridge} go={i=>setTab(tabs[i])}/>}
+          <div hidden={tab!==tabs[6]}><Personal initial={projectBrief(v)} bridge={{saveFile:bridge.saveFile.bind(bridge),openLink:bridge.openLink}}/></div>
         </fieldset></>}
   </main>;
 }

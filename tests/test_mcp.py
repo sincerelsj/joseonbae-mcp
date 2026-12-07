@@ -118,7 +118,7 @@ class TransportTests(unittest.TestCase):
                     self.assertIn("extend_poll", tools)
                     guide_root = Path(__file__).resolve().parents[1] / "builder" / "knowledge"
                     guide_files = sorted(guide_root.glob("*.md"))
-                    self.assertEqual(len(guide_files), 9)
+                    self.assertEqual(len(guide_files), 10)
                     for guide_file in guide_files:
                         answer = await session.call_tool("read_team_guide", {"topic": guide_file.stem})
                         self.assertFalse(answer.isError)
@@ -213,6 +213,122 @@ class BrowserTests(unittest.TestCase):
             button("Slack 공지 미리보기").click()
             expect(page.get_by_label("공지 본문")).to_be_visible()
             expect(button("이 공지를 Slack에 전송")).to_have_count(0)
+            button("내 Claude").click()
+            summary=page.get_by_label("과제 요약").input_value()
+            self.assertIn("버스 도착 안내",summary)
+            self.assertIn("개발",summary)
+            for private in (key, project["project_id"], "솔", "봄"):
+                self.assertNotIn(private,summary)
+            page.get_by_label("회의 메모").fill("모형부터 검증")
+            button("팀 활동").click()
+            button("내 Claude").click()
+            self.assertIn("모형부터 검증",page.get_by_label("Claude 요청문").input_value())
+            button("내 앱 연결").click()
+            page.get_by_label("본인 Claude에서 쓸 앱").select_option("Slack")
+            self.assertIn("보내지 말고",page.get_by_label("Claude 요청문").input_value())
+            expect(button("현재 채팅에 요청하기")).to_have_count(0)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=window.innerWidth"))
+            self.assertFalse(errors)
+
+    def test_personal_desktop_bundle_and_chat(self):
+        from mcp.client.stdio import StdioServerParameters, stdio_client
+        package = Path(__file__).resolve().parents[1] / "build" / "joseonbae.mcpb"
+        async def inspect(directory):
+            with ZipFile(package) as z:
+                self.assertEqual(set(z.namelist()),{"manifest.json","server.cjs","personal.html","THIRD-PARTY-NOTICES.txt"})
+                manifest=json.loads(z.read("manifest.json"))
+                z.extractall(directory)
+            cfg=manifest["server"]["mcp_config"]
+            args=[s.replace("$"+"{__dirname}",directory) for s in cfg["args"]]
+            self.assertEqual(cfg["command"],"node")
+            async with stdio_client(StdioServerParameters(command="node",args=args)) as (rx,tx):
+                async with ClientSession(rx,tx) as session:
+                    await session.initialize()
+                    tool,=(await session.list_tools()).tools
+                    self.assertEqual(tool.name,"open_joseonbae")
+                    self.assertTrue(tool.annotations.readOnlyHint)
+                    resource,=(await session.read_resource(tool.meta["ui"]["resourceUri"])).contents
+                    self.assertEqual(resource.mimeType,"text/html;profile=mcp-app")
+                    self.assertTrue((await session.call_tool(tool.name,{"mode":"전송"})).isError)
+                    self.assertTrue((await session.call_tool(tool.name,{"brief":"x"*3001})).isError)
+                    self.assertIn("20분",(await session.call_tool(tool.name,{})).content[0].text)
+                    reply=await session.call_tool(tool.name,{"mode":"브레인스토밍","brief":"통학 시간 절약"})
+                    self.assertFalse(reply.isError)
+                    return resource.text,reply.model_dump(mode="json",by_alias=True,exclude_none=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            html,reply=asyncio.run(inspect(tmp))
+        script=subprocess.check_output(["node","--input-type=module","-e",
+            "import {build} from 'esbuild'; const r=await build({entryPoints:['tests/personal-host.js'],format:'esm',bundle:true,write:false,minify:true}); process.stdout.write(r.outputFiles[0].text);"],encoding="utf-8")
+        js="window.reply="+json.dumps(reply)+";window.resource="+json.dumps(html)+";\n"+script
+        body='<iframe style="width:580px;height:850px"></iframe><div id="chat"></div><div id="file"></div><script type="module">'+js.replace("</script","<\\/script")+'</script>'
+        with self.chromium() as (browser,expect),browser.new_context() as context:
+            page=context.new_page()
+            page.route("**/personal-host",lambda r:r.fulfill(content_type="text/html",body=body))
+            page.goto(origin+"/personal-host")
+            frame=page.frame_locator("iframe")
+            expect(frame.get_by_label("과제 요약")).to_have_value("통학 시간 절약")
+            frame.get_by_label("아이디어를 한 줄에 하나씩").fill("첫차 지도\n도보 길찾기\n첫차 지도")
+            frame.get_by_role("button",name="도보 길찾기",exact=True).click()
+            expect(page.locator("#chat")).to_be_empty()
+            frame.get_by_role("button",name="현재 채팅에 요청하기").click()
+            expect(page.locator("#chat")).to_contain_text("개인 검토 후보 · 도보 길찾기")
+            frame.get_by_role("button",name="아티팩트",exact=True).click()
+            frame.get_by_label("만들 화면").select_option("발표 리허설 타이머")
+            frame.get_by_role("button",name="요청문 받기",exact=True).click()
+            expect(page.locator("#file")).to_contain_text("발표 리허설 타이머")
+            frame.get_by_role("button",name="예약",exact=True).click()
+            frame.get_by_role("button",name="Claude 예약 목록 열기").click()
+            expect(page.locator("#file")).to_have_text("https://claude.ai/scheduled-task")
+            frame.get_by_role("button",name="내 앱 연결",exact=True).click()
+            frame.get_by_role("button",name="Claude 커넥터 열기").click()
+            expect(page.locator("#file")).to_have_text("https://claude.ai/customize/connectors")
+
+    def test_offline_without_any_account(self):
+        out=Path(__file__).resolve().parents[1]/"build"
+        with ZipFile(out/"joseonbae-personal.zip") as z:
+            self.assertEqual(set(z.namelist()),{"joseonbae.mcpb","joseonbae-offline.html","시작하기.md"})
+            self.assertEqual(z.read("joseonbae.mcpb"),(out/"joseonbae.mcpb").read_bytes())
+        with self.chromium() as (browser,expect),browser.new_context(offline=True,viewport={"width":360,"height":800}) as context:
+            page=context.new_page()
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.on("request",lambda r:errors.append(r.url) if r.url.startswith("http") else None)
+            page.goto((out/"joseonbae-offline.html").as_uri())
+            page.get_by_label("과제 요약").fill("스터디 공간")
+            page.get_by_label("확인한 결정").fill("금요일까지 화면 준비")
+            self.assertEqual(page.get_by_role("link",name="Claude 새 대화 열기").get_attribute("href"),"https://claude.ai/new")
+            with page.expect_download() as minutes:
+                page.get_by_role("button",name="회의록 받기",exact=True).click()
+            record=minutes.value.path().read_text(encoding="utf-8")
+            self.assertIn("금요일까지 화면 준비",record)
+            self.assertNotIn("만들어 줘",record)
+            page.get_by_role("button",name="브레인스토밍",exact=True).click()
+            page.get_by_label("아이디어를 한 줄에 하나씩").fill("책상 | 지도\n도보 길찾기")
+            with page.expect_download() as ideas:
+                page.get_by_role("button",name="아이디어 비교표 받기").click()
+            table=ideas.value.path().read_text(encoding="utf-8")
+            self.assertIn(r"책상 \| 지도",table)
+            self.assertIn("팀 결정 · 미확정",table)
+            page.get_by_role("button",name="회의 준비",exact=True).click()
+            with page.expect_download() as dl:
+                page.get_by_role("button",name="요청문 받기",exact=True).click()
+            self.assertIn("금요일까지 화면 준비",dl.value.path().read_text(encoding="utf-8"))
+            page.get_by_role("button",name="예약",exact=True).click()
+            save=page.get_by_role("button",name="개인 점검 일정 받기 (.ics)",exact=True)
+            date=page.get_by_label("첫 점검일")
+            for invalid in ["2001-01-01","2099-01-03",""]:
+                date.fill(invalid)
+                expect(save).to_be_disabled()
+            date.fill("2099-01-05")
+            page.get_by_label("한국 시간").fill("08:30")
+            with page.expect_download() as dl:
+                save.click()
+            event=Calendar.from_ical(dl.value.path().read_bytes()).walk("VEVENT")[0]
+            self.assertEqual(event.decoded("dtstart"),datetime(2099,1,4,23,30,tzinfo=timezone.utc))
+            self.assertEqual(event["rrule"]["COUNT"],[4])
+            self.assertEqual(len(event["rrule"]["BYDAY"]),5)
+            self.assertEqual(event.walk("VALARM")[0].decoded("trigger"),timedelta(minutes=-10))
+            self.assertIn("08:30(Asia/Seoul)",page.get_by_label("Claude 요청문").input_value())
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=window.innerWidth"))
             self.assertFalse(errors)
 

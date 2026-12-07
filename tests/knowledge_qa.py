@@ -8,6 +8,9 @@ import re
 
 GUIDES = Path(__file__).resolve().parents[1] / "builder" / "knowledge"
 CASES = [
+    ("personal", "내 클로드 데스크탑 채팅에 조선배 UI를 띄우고 싶어. Claude Desktop에서 어떻게 해?"),
+    ("personal", "계정 연결 없이 브레인스토밍하고 칸반 보드 아티팩트도 만들어 줘."),
+    ("personal", "개인 Claude 앱에서 매일 아침 9시에 반복 작업 예약하려면?"),
     ("production", "웹앱을 코딩하고 시연 영상이랑 PPT도 내야 해. 뭐부터 만들까?"),
     ("production", "콘티를 60초로 맞추고 SRT 자막을 어떻게 편집해?"),
     ("production", "노션에 작업표를 올리고 슬랙에 팀 공지를 보내려면 뭘 확인해?"),

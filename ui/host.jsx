@@ -14,6 +14,10 @@ app.ontoolresult = (result) => {
 const connected = app.connect();
 const bridge = {
   host: true,
+  async openLink(url) {
+    const r=await app.openLink({url});
+    if(r.isError)throw Error("링크를 직접 열어 주세요. "+url);
+  },
   subscribe(fn) { listener = fn; if (latest) fn(latest); return () => { listener = undefined; }; },
   async call(name, args) {
     await connected;

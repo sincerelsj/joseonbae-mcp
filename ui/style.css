@@ -103,6 +103,19 @@ input[type=checkbox]{width:auto;accent-color:#204e42}
 .embedded .top{min-height:48px}
 .embedded .projecthead{margin:16px 0}
 nav[aria-label="프로젝트 메뉴"]{flex-wrap:wrap}
+.personal {padding-block:8px;min-width:0}
+.personal h2{font-size:1.45rem;letter-spacing:-.045em}
+.personal .switches{gap:6px}
+.personal button{overflow-wrap:anywhere;max-width:100%}
+.personal button[aria-pressed=true]{background:#204e42;color:#fff;border-color:#204e42}
+.personal .agenda{padding:0;list-style:none}
+.personal .agenda li{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #dbe1d7}
+.personal .agenda b{min-width:2.2em;color:#315f4e}
+.personal .columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+.personal details p{margin-top:8px;font-size:.88rem}
+.personal summary{cursor:pointer}
+.personal textarea[readonly]{font-size:.9rem;background:#f7f7f0}
+@media(max-width:760px){.personal .columns{grid-template-columns:minmax(0,1fr)}.personal .card{padding:14px}.personal input{max-width:100%}.personal .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 button[aria-pressed="true"]{background:#e1f0e1;border-color:#4d7957}
 .studio-line{border-top:1px solid #dbe1d7;padding-top:12px;display:grid;gap:6px;min-width:0}
 .studio-line .sectionline{align-items:baseline;flex-wrap:wrap;gap:6px}
