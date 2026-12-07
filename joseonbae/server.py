@@ -16,7 +16,8 @@ from pydantic import Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
-from . import notion, store, workspace
+from . import notion, slack, store, workspace
+from .production import Scene, production_files
 from .references import preview_reference, public_link, reference
 from .workflow import (KST, Brief, Long, Name, RolePreferences, Short, Slide, Task, Window, approve,
                        assignment_members, build_plan, meeting_options, merge_brief, names, preference_conflicts,
@@ -26,7 +27,7 @@ from .workflow import (KST, Brief, Long, Name, RolePreferences, Short, Slide, Ta
 ROOT = Path(__file__).resolve().parents[1]
 WIDGET = "ui://joseonbae/project-room-v1.html"
 MIME = "text/html;profile=mcp-app"
-GuideTopic = Literal["meetings", "roles", "brainstorming", "schedule", "participation", "research", "review", "interaction"]
+GuideTopic = Literal["meetings", "roles", "brainstorming", "schedule", "participation", "research", "review", "interaction", "production"]
 REOPEN_NOMINATIONS = "후보 다시 논의"
 INSTRUCTIONS = (ROOT / "builder-instructions.md").read_text(encoding="utf-8")
 
@@ -65,6 +66,13 @@ def result(key, notice="", *, show_notice=False):
         lines.append(f"{label} 자료 대조 · 현재 {conflict['current'] or '미정'} · {options}")
     if b["deliverables"]:
         lines.append("산출물: " + ", ".join(b["deliverables"]))
+    for field, label in (("target_user", "사용 대상"), ("success_criteria", "성공 기준"), ("video_seconds", "영상 길이(초)")):
+        if b.get(field):
+            lines.append(f"{label} · {b[field]}")
+    production = v["production"]
+    if production["items"]:
+        lines.append(f"제작 {production['phase']} · 한국 날짜 {production['today']} · 기한 지난 업무 {production['late']}건")
+        lines.extend(f"{i['name']} · {i['tool']} · {i['check']}" for i in production["items"])
     if v["references"]:
         lines.append("자료: " + ", ".join(ref["name"] + " (" + ref["id"] + ")" for ref in v["references"]))
     if v["ideas"]:
@@ -109,7 +117,7 @@ def result(key, notice="", *, show_notice=False):
         lines.append("역할·일정·산출물 초안을 제안할 수 있습니다.")
     if v["notion_url"]:
         lines.append("Notion: " + v["notion_url"])
-    available = [name for name, field in (("Drive", "drive_enabled"), ("Calendar", "calendar_enabled"), ("Notion", "notion_enabled")) if v[field]]
+    available = [name for name, field in (("Drive", "drive_enabled"), ("Calendar", "calendar_enabled"), ("Notion", "notion_enabled"), ("Slack", "slack_enabled")) if v[field]]
     if available:
         lines.append("이 팀에 설정된 서비스 · " + ", ".join(available))
     for meeting in v["team_meetings"]:
@@ -131,7 +139,7 @@ def start_team_project() -> str:
 
 @tool(read=True, widget=False)
 def read_team_guide(topic: GuideTopic) -> dict:
-    """빌더 Knowledge를 쓸 수 없을 때 회의·역할·발상·일정·미응답·자료 조사(통계·논문)·중간 검토·UI 안내 지침을 읽습니다."""
+    """빌더 Knowledge를 쓸 수 없을 때 회의·역할·발상·일정·미응답·자료 조사·검토·UI·산출물 제작(production) 지침을 읽습니다."""
     if topic not in get_args(GuideTopic):
         raise ValueError("준비된 운영 주제 중 하나를 선택해 주세요.")
     text = (ROOT / "builder" / "knowledge" / (topic + ".md")).read_text(encoding="utf-8")
@@ -201,6 +209,40 @@ def export_project_folder(project_key: str, mode: Literal["list", "read", "zip"]
         if value["next_offset"] is not None:
             blocks.append(types.TextContent(type="text", text=f"다음 offset {value['next_offset']} · revision {value['revision']}"))
     return types.CallToolResult(content=blocks, structuredContent=value)
+
+
+@tool(read=True, widget=False)
+def export_production(project_key: str, expected_revision: int,
+                      scenes: Annotated[list[Scene], Field(min_length=1, max_length=60)] | None = None) -> types.CallToolResult:
+    """최신 계획의 제작용 ZIP을 만듭니다. PPTX와 발표자 노트·대본, 영상용 컷과 SRT, 코드 예제·테스트, 보고서 중 필요한 파일만 포함합니다.
+    선택 입력 scenes는 이번 영상에 쓸 컷 전체이며 합계는 video_seconds(미정 시 60초)입니다. 원본 저장·제출·렌더링은 하지 않습니다."""
+    from .folder import archive_result
+    with store.room(project_key, expected=expected_revision) as r:
+        files = production_files(r.state, scenes, include_deck=True)
+        return archive_result(f"조선배-제작-{r.pid}-r{r.revision}", files, r.revision)
+
+
+@tool(widget=False)
+def preview_slack(project_key: str) -> types.CallToolResult:
+    """팀 대표에게 승인된 일정 공지와 지정한 채널을 보여 줍니다. 미연결 시 복사용 본문만 반환합니다. 전송은 하지 않습니다."""
+    with store.room(project_key) as r:
+        r.owner()
+        value = None if slack.channel_for(r.pid) else {"status": "copy", "text": slack.summary(r.state)}
+    if value is None:
+        value = slack.preview(project_key)
+    label = {"copy": "미연결 · 직접 복사", "sent": "같은 공지 전송 완료", "preview": "미전송 · 대표 확인 필요",
+             "uncertain": "전송 여부 확인 필요 · 같은 공지 재전송 중지"}[value["status"]]
+    message = label + " " + value.get("channel", "") + "\n" + value["text"]
+    return types.CallToolResult(content=[types.TextContent(type="text", text=message)], structuredContent=value)
+
+
+@tool(external=True)
+def send_slack(project_key: str, confirmation: str, confirmed: Literal[True]) -> types.CallToolResult:
+    """대표가 미리 본 특정 채널·본문 전송에 명시적으로 동의한 뒤에만 10분 이내 preview_slack의 일회용 confirmation으로 게시합니다."""
+    if confirmed is not True:
+        raise ValueError("이 채널과 본문을 팀 대표가 확인해야 합니다.")
+    slack.publish(project_key, confirmation)
+    return result(project_key, "Slack에서 공지 게시를 확인했습니다.", show_notice=True)
 
 
 @tool()

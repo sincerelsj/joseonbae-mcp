@@ -19,7 +19,7 @@ from .workflow import NO_ORAL
 MAX_FILE = 3 * 1024 * 1024
 MAX_TEXT = 32000
 EXTENSIONS = (".pdf", ".docx", ".pptx", ".hwpx", ".txt", ".md")
-HINTS_VERSION = 3
+HINTS_VERSION = 4
 DATE_FIELDS = ("start_date", "due_date", "presentation_date")
 DATE_TEXT = r"20\d{2}\s*[년./-]\s*\d{1,2}\s*[월./-]\s*\d{1,2}(?!\d)(?:\s*일)?"
 DATE_LABELS = {
@@ -125,6 +125,8 @@ def suggestions(text, dates=None):
         "submission_format": r"제출\s*양식|제출\s*형식|제출\s*방법",
         "requirements": r"평가\s*기준|필수\s*요건|유의\s*사항",
         "audience": r"발표\s*대상|청중",
+        "target_user": r"사용\s*대상|목표\s*사용자|이용\s*대상",
+        "success_criteria": r"성공\s*기준|검증\s*방법|완료\s*기준",
     }
     for key, label in labels.items():
         match = re.search(r"(?im)^\s*(?:" + label + r")\s*[:：]\s*([^\n]{1,360})", text)
@@ -147,6 +149,11 @@ def suggestions(text, dates=None):
     if dates is None:
         dates = date_candidates(text)
     hints.update({field: values[0] for field, values in dates.items() if len(values) == 1})
+    videos = re.findall(r"(?:영상|동영상|비디오)(?:[ \t]*(?:분량|길이|시간))?[ \t]*[:：]?[ \t]*(\d{1,4})[ \t]*(분|초)(?![ \t]*\d)", text)
+    videos += re.findall(r"(?<!\d)(\d{1,4})[ \t]*(분|초)(?:짜리|[ \t]*분량의)?[ \t]*(?:시연[ \t]*)?(?:영상|동영상|비디오)", text)
+    lengths = {int(amount) * (60 if unit == "분" else 1) for amount,unit in videos}
+    if len(lengths) == 1 and 5 <= next(iter(lengths)) <= 7200 and not re.search(r"\d[ \t]*분[ \t]*\d+[ \t]*초", text):
+        hints["video_seconds"] = lengths.pop()
     if NO_ORAL.search(text):
         hints["presentation_required"] = False
         return hints

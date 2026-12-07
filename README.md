@@ -1,5 +1,9 @@
 # 조선배 팀 프로젝트
 
+**개발 브랜치에서 체험하기** · 로컬 미리보기 첫 화면의 **4인 팀 예시로 둘러보기**를 누르면 통학생용 빈 강의실 검색 과제가 열린다. **제작·연결**에서 목표·성공 기준과 개발 → 시연 영상 → PPT → 대본 순서를 보고 영상 컷을 편집한 뒤 **제작 파일 ZIP 받기**를 누른다. 팀이 작성한 내용으로 교체할 수 있는 예시다. 기존에 열던 팀의 바로가기는 유지한다.
+
+이 버전은 운영 배포 전이다. 빌더의 Claude와 Knowledge, Microsoft Learn·DeepWiki의 공개 자료 조회, 날짜·계산기 카드와 Git으로 배포하는 조선배 도구 서버는 각각 따로 설정한다. [계정별 연결과 권한](builder/connections.md)과 [시연 순서](builder/acceptance.md)를 참고한다.
+
 조선배는 팀플 안내문을 읽고 팀원에게 빠진 조건을 물은 뒤 역할·일정·발표 계획을 제안한다. 공모전에서는 대회가 제공하는 에이전트 빌더에서 대화 지침을 설정하고 조선배를 제작·배포한다. 이 저장소의 MCP 서버는 빌더가 호출할 자료 읽기, 역할 분담, 일정 저장 도구를 제공한다.
 
 ## 카카오 빌더에서 Git으로 도구 서버 띄우기
@@ -16,7 +20,7 @@
 
 1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. 자원 수는 1로 시작한다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
 2. 서버에 배정된 주소를 확인한다. 서버 환경 변수 `JOSEONBAE_PUBLIC_ORIGIN`에는 빌더가 호출할 정확한 원점(예: `https://배정된호스트`, 경로 제외)을 넣는다. 도구 목록 조회에서 호스트 오류가 나면 빌더가 실제 전달하는 호스트와 설정값을 대조한다. SQLite 경로는 `/var/lib/joseonbae/projects.sqlite3`다. **해당 폴더를 재시작·재배포 뒤에도 보존하는 볼륨에 연결할 수 있는지** 확인한다. 공개 MCP 등록 가이드에는 영구 디스크 제공 여부가 명시돼 있지 않다. 플랫폼에서 지원하지 않으면 같은 이미지를 영구 디스크를 지원하는 서버에 올려 아래 외부 MCP 연결을 사용한다.
-3. MCP가 **운영 중**이면 조선배 Agent의 **MCP 도구** 카드에서 서버를 골라 **도구 세트 → 에이전트의 도구**에 잇는다. [지시문](builder-instructions.md)과 [Knowledge 8개](builder/knowledge)를 연결하고 Playground에서 시험한다. 같은 시험 프로젝트가 서버 재시작 후에도 열리는지 본다.
+3. MCP가 **운영 중**이면 조선배 Agent의 **MCP 도구** 카드에서 서버를 골라 **도구 세트 → 에이전트의 도구**에 잇는다. [지시문](builder-instructions.md)과 [Knowledge 9개](builder/knowledge)를 연결하고 Playground에서 시험한다. 같은 시험 프로젝트가 서버 재시작 후에도 열리는지 본다.
 4. Agent를 저장하고 **Agent 릴리즈 생성 → 검수 완료 → 배포하기**를 누른다. 운영 중인 Agent 릴리즈의 **공개 릴리즈 Endpoint → 호출 주소(POST)**를 복사해 실제 호출한 뒤 공모전 제출란에 넣는다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [운영 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints)
 
 ## 공모전에서 시작하기
@@ -29,7 +33,7 @@
 
 조선배에 사용할 카드와 포트, 외부 MCP 등록, 세션·파일 시험, 릴리즈 호출 예시는 [조선배 빌더 가이드](docs/provider-guide.md)에 정리했다. 각 기능의 원문은 [공급자 가이드 97개 문서 색인](docs/provider-guide-index.md)에서 찾을 수 있다.
 
-기획서의 A~D조를 구현할 때는 [기능별 빌더 통합 계획](builder/README.md)을 따른다. [Knowledge 문서 8개](builder/knowledge/)를 한 자료집으로 올리고, [4인 팀 심사 리허설](builder/acceptance.md)로 운영판을 확인한다.
+기획서의 A~D조를 구현할 때는 [기능별 빌더 통합 계획](builder/README.md)을 따른다. [Knowledge 문서 9개](builder/knowledge/)를 한 자료집으로 올리고, [4인 팀 심사 리허설](builder/acceptance.md)로 운영판을 확인한다.
 
 1. 초대 메일 안내에 따라 비밀번호를 설정한 뒤 대표 계정으로 로그인한다. [공식 빌더](https://builder.be-myagent.ai)
 2. **첫 Agent 생성과 배포 → 튜토리얼**을 따라 빌더를 익힌다. 조선배는 **작업형 (세션 작업 공간)** 템플릿에서 시작한다. 세션 컨텍스트, Knowledge 검색 도구와 MCP 도구를 추가하고 에이전트 카드의 지시문에 한국어 대화 지침을 넣는다. [작업형 실습](https://docs.be-myagent.ai/provider-guide/flow/templates/workspace) · [조선배 지침](builder-instructions.md)
@@ -95,6 +99,8 @@ $env:JOSEONBAE_DB = 'D:\joseonbae-data\projects.sqlite3'
 
 | 기능 | 사용한 기존 도구 | 필요한 설정 |
 | --- | --- | --- |
+| 팀 채널 공지 | Slack Web API · chat.postMessage | SLACK_TEAM_PROJECT와 SLACK_CHANNEL_ID를 지정한다. SLACK_BOT_TOKEN은 서버 시크릿에만 넣는다. 대표가 채널과 내용을 보고 전송을 확인해야 한다. |
+| 제출물 준비 | python-pptx, Markdown, SRT, Python unittest | 외부 계정이 없어도 제작 파일 ZIP을 받는다. 영상은 컷과 자막, 개발은 시작 코드와 테스트가 제공된다. |
 | Google Drive 문서 읽기 | Google의 read_file_content MCP 도구 | GOOGLE_TEAM_PROJECT에 프로젝트 ID, GOOGLE_USER_CREDENTIALS에 사용자가 승인한 OAuth authorized_user JSON 파일 경로를 설정한다. 단기 테스트는 GOOGLE_MCP_ACCESS_TOKEN도 지원한다. |
 | Google Calendar 회의 확정 | Google의 create_event, list_events MCP 도구 | 같은 OAuth 설정과 GOOGLE_TEAM_CALENDAR에 쓰기 권한이 있는 캘린더 ID가 필요하다. 전원 공통 후보를 대표가 확정하면 등록한다. |
 | Notion에 승인본 기록 | Notion 공식 REST API의 하위 블록 조회와 페이지 생성 | NOTION_TEAM_PROJECT, NOTION_TOKEN, NOTION_PARENT_ID를 설정한다. 대상 상위 페이지를 내부 연결에 공유하고 읽기·콘텐츠 추가 권한을 부여한다. |

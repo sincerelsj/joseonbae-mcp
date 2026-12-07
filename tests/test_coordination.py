@@ -10,6 +10,10 @@ from joseonbae.workflow import Brief, KST, RolePreferences, Task
 
 
 class CoordinationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.enterClassContext(patch("joseonbae.workflow.planning_today", return_value=datetime(2026, 12, 7).date()))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

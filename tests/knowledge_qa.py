@@ -1,4 +1,4 @@
-"""Offline wording check for the eight Korean guides. No embedding or model call."""
+"""Offline wording check for the Korean guides. No embedding or model call."""
 from argparse import ArgumentParser
 from collections import Counter
 from math import log, sqrt
@@ -8,6 +8,10 @@ import re
 
 GUIDES = Path(__file__).resolve().parents[1] / "builder" / "knowledge"
 CASES = [
+    ("production", "웹앱을 코딩하고 시연 영상이랑 PPT도 내야 해. 뭐부터 만들까?"),
+    ("production", "콘티를 60초로 맞추고 SRT 자막을 어떻게 편집해?"),
+    ("production", "노션에 작업표를 올리고 슬랙에 팀 공지를 보내려면 뭘 확인해?"),
+    ("production", "아직 목표가 너무 막연해. 누구를 위한 건지 성공 기준을 정해 볼까?"),
     ("meetings", "첫 모임이 20분밖에 없는데 얘기만 하다 끝날까 봐. 뭘 남기면 돼?"),
     ("meetings", "민지가 다음 주에 해볼까 했다는 말도 회의록 담당자 자리에 넣어?"),
     ("roles", "민지는 디자인을 제일 잘하지만 이번엔 발표하고 싶대. 누가 뭘 맡지?"),
@@ -65,7 +69,7 @@ def check(cases):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--acceptance", action="store_true", help="use the eight existing builder rehearsal questions")
+    parser.add_argument("--acceptance", action="store_true", help="use the builder rehearsal questions")
     if parser.parse_args().acceptance:
         sheet = (GUIDES.parent / "acceptance.md").read_text(encoding="utf-8")
         rows = re.findall(r'(?m)^\| “([^”]+)” \| `([a-z]+)\.md` \|', sheet)

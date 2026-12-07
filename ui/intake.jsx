@@ -2,6 +2,7 @@ import { useState } from "react";
 
 const labels = { members: "팀원과 희망 역할", title: "프로젝트 이름", purpose: "프로젝트 목적", period: "프로젝트 기간",
   start_date: "시작일", due_date: "제출 마감일", presentation_date: "구두 발표일", deliverables: "산출물 종류", submission_format: "제출 양식",
+  target_user: "사용 대상", success_criteria: "성공 기준", video_seconds: "영상 길이(초)",
   requirements: "필수 요건·평가 기준", audience: "발표 청중", presentation_minutes: "발표 시간", presentation_required: "발표 여부" };
 const split = (s) => s.split(/[,\n]/).map(x => x.trim()).filter(Boolean);
 function display(value, field) {
@@ -19,12 +20,18 @@ function Fields({ field, brief, save, cancel }) {
   const [presentationChoice, setPresentation] = useState(null);
   const presentation = presentationChoice ?? String(brief.presentation_required ?? "");
   const placeholders = {members:"김하늘 / 자료 조사\n박서준 / 발표\n이봄", title:"예: 캠퍼스 다회용컵 프로젝트",
-    purpose:"누구를 위해 어떤 변화를 만들고 싶은가요?", deliverables:"예: 조사 보고서, 발표", submission_format:"예: LMS에 PDF 5쪽과 발표 슬라이드 제출",
+    purpose:"누구를 위해 어떤 변화를 만들고 싶은가요?", deliverables:"예: PPT, 발표 대본, 영상, 웹앱", submission_format:"예: LMS에 PDF 5쪽과 발표 슬라이드 제출",
+    target_user:"예: 점심시간에 빈 강의실을 찾는 학생", success_criteria:"예: 첫 이용자 5명 중 4명이 도움 없이 빈 강의실 찾기",
     presentation_minutes:"예: 10", audience:"예: 수업 담당 교수와 수강생", requirements:"예: 설문 20건 이상, 출처 표기"};
   async function submit(e) {
     e.preventDefault();
     let patch = { [field]: value.trim() };
     const form = new FormData(e.currentTarget);
+    if (field === "purpose") {
+      patch.target_user = form.get("target_user").trim() || null;
+      patch.success_criteria = form.get("success_criteria").trim() || null;
+    }
+    if (field === "video_seconds") patch = {video_seconds: value ? Number(value) : null};
     if (field === "period") patch = { start_date: form.get("start_date"), due_date: form.get("due_date") };
     if (field === "members") patch = { members: value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean).map(line=>{
       const [name, ...role] = line.split(/\s*[/／:：]\s*/); return { name: name.trim(), role: role.join(" / ").trim() };
@@ -43,7 +50,14 @@ function Fields({ field, brief, save, cancel }) {
       : <label>{labels[field]}{field === "presentation_minutes"
         ? <input type="number" min="1" max="240" placeholder={placeholders[field]} value={value} onChange={e=>set(e.target.value)} />
         : field === "presentation_date" ? <input type="date" name="presentation_date" min={brief.start_date} defaultValue={initial}/>
-        : <textarea required={field !== "requirements"} rows={field === "members" ? 3 : 2} placeholder={placeholders[field]} value={value} onChange={e=>set(e.target.value)} />}</label>}
+        : field === "video_seconds" ? <input type="number" min="5" max="7200" value={value} onChange={e=>set(e.target.value)} placeholder="미정이면 비워 두세요"/>
+        : <textarea required={!["requirements","target_user","success_criteria"].includes(field)} rows={field === "members" ? 3 : 2} placeholder={placeholders[field]} value={value} onChange={e=>set(e.target.value)} />}</label>}
+    {field === "purpose" && <details><summary>대상과 성공 기준도 정하기 (선택)</summary>
+      {["target_user","success_criteria"].map(k=><label key={k}>{labels[k]}<input name={k} maxLength={400} defaultValue={brief[k]||""} placeholder={placeholders[k]}/></label>)}</details>}
+    {field === "deliverables" && <div className="actions">{["PPT","발표 대본","영상","웹앱","보고서"].map(item=>
+      <button type="button" key={item} aria-pressed={split(value).includes(item)} onClick={()=>{
+        const arr=split(value); set((arr.includes(item)?arr.filter(x=>x!==item):[...arr,item]).join(", "));
+      }}>{item}</button>)}</div>}
     {field === "members" && <small>팀원마다 한 줄씩 입력하세요. 이름 뒤에 /를 쓰면 희망 역할도 기록됩니다.</small>}
     {field === "deliverables" && <label>구두 발표<select value={presentation} onChange={e=>setPresentation(e.target.value)}><option value="">산출물에서 판단</option><option value="true">발표 있음</option><option value="false">발표 없음</option></select></label>}
     <div className="actions"><button className="primary">저장하고 계속</button>{field === "presentation_minutes" && <button type="button" onClick={async()=>{if(await save({presentation_minutes:null}))cancel?.();}}>시간 미정</button>}
@@ -100,7 +114,8 @@ export function Intake({ v, call, ask, onPlan, onTeam }) {
   const memberHeading = waitingForPlan ? "팀에 보탤 아이디어가 있나요?" : v.draft ? "분담 초안을 확인해 주세요." : "팀 계획이 확정됐어요.";
   const save=fields=>call("update_brief",{fields,expected_revision:v.revision,expected_brief_version:v.brief_version});
   const conflicts=v.date_conflicts || {};
-  const summaryFields=["members","title","purpose","period","deliverables","submission_format","requirements",...(v.presentation?["presentation_date","presentation_minutes","audience"]:[])];
+  const summaryFields=["members","title","purpose","target_user","success_criteria","period","deliverables",
+    ...(v.production?.items.some(x=>x.kind==="video")?["video_seconds"]:[]),"submission_format","requirements",...(v.presentation?["presentation_date","presentation_minutes","audience"]:[])];
   return <div className="columns"><section className="stack">
     <div className="card coach"><div className="sectionline"><span className="book smallmark" aria-hidden="true">조</span><strong>조선배</strong><small>{v.intake.done}/{v.intake.total}개 확인</small></div>
       <div className="meter"><i style={{width:(100*v.intake.done/v.intake.total)+"%"}} /></div>

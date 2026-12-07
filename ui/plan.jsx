@@ -26,7 +26,8 @@ function DraftEditor({plan, members, call, close,revision}) {
     <button type="button" onClick={()=>setTasks([...tasks,{title:"",owner:members[0],due:tasks.at(-1)?.due,output:""}])}>업무 추가</button>
     {slides.map((s,i)=><fieldset key={i}><legend>발표 구간 {i+1}</legend><label>구간 이름<input required value={s.title} onChange={e=>change(slides,setSlides,i,"title",e.target.value)}/></label>
       <div className="pair"><label>발표자{select(s.speaker,x=>change(slides,setSlides,i,"speaker",x),"발표자")}</label><label>배정 시간(초)<input type="number" min="1" required value={s.seconds} onChange={e=>change(slides,setSlides,i,"seconds",Number(e.target.value))}/></label></div>
-      <label>설명할 내용<input value={s.point} onChange={e=>change(slides,setSlides,i,"point",e.target.value)}/></label></fieldset>)}
+      <label>설명할 내용<input value={s.point} onChange={e=>change(slides,setSlides,i,"point",e.target.value)}/></label>
+      <label>발표자가 읽을 문장<textarea rows={2} maxLength={400} value={s.narration||""} placeholder="발표 대본과 PPT 발표자 노트에 함께 들어갑니다." onChange={e=>change(slides,setSlides,i,"narration",e.target.value)}/></label></fieldset>)}
     <div className="actions"><button className="primary">수정안 저장</button><button type="button" onClick={close}>취소</button></div>
   </form>;
 }

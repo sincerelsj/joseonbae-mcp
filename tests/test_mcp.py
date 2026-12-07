@@ -42,6 +42,7 @@ def live():
 
 def setUpModule():
     global origin
+    unittest.enterModuleContext(patch("joseonbae.workflow.planning_today", return_value=datetime(2026,12,7).date()))
     runner = live()
     origin = runner.__enter__()
     unittest.addModuleCleanup(runner.__exit__, None, None, None)
@@ -117,7 +118,7 @@ class TransportTests(unittest.TestCase):
                     self.assertIn("extend_poll", tools)
                     guide_root = Path(__file__).resolve().parents[1] / "builder" / "knowledge"
                     guide_files = sorted(guide_root.glob("*.md"))
-                    self.assertEqual(len(guide_files), 8)
+                    self.assertEqual(len(guide_files), 9)
                     for guide_file in guide_files:
                         answer = await session.call_tool("read_team_guide", {"topic": guide_file.stem})
                         self.assertFalse(answer.isError)
@@ -168,6 +169,52 @@ class BrowserTests(unittest.TestCase):
                 yield browser, expect
             finally:
                 browser.close()
+
+    def test_studio_from_phone_without_external_accounts(self):
+        from joseonbae import server as api
+        from joseonbae.workflow import Brief, KST
+        today = datetime.now(KST).date()
+        project = api.create_project(Brief(title="버스 도착 안내", purpose="통학 대기 줄이기", members=[{"name":"솔","role":"개발"},{"name":"봄","role":"영상"}],
+            start_date=today, due_date=today+timedelta(days=7), deliverables=["PPT","영상","웹앱"],
+            submission_format="LMS", reference_status="none", presentation_required=False)).structuredContent
+        key = project["project_key"]
+        plan = api.draft_plan(key).structuredContent["draft"]
+        api.approve_plan(key, plan["id"])
+        with self.chromium() as (browser, expect), browser.new_context(viewport={"width":390,"height":844}) as context:
+            page=context.new_page()
+            errors=[]
+            page.on("pageerror", lambda e:errors.append(str(e)))
+            page.goto(origin)
+            page.evaluate("key => localStorage.setItem('joseonbae-local-project',key)",key)
+            page.reload()
+            def button(text):
+                return page.get_by_role("button", name=text, exact=True)
+            button("4인 팀 예시로 둘러보기").click()
+            expect(page.get_by_role("heading", name="빈 강의실 찾기 · 예시", exact=True)).to_be_visible()
+            expect(button("제작 파일 ZIP 받기")).to_be_visible()
+            self.assertEqual(page.evaluate("localStorage.getItem('joseonbae-local-project')"),key)
+            button("처음으로").click()
+            button("지난 프로젝트 열기").click()
+            button("제작·연결").click()
+            expect(page.get_by_role("heading", name="산출물별 제작 순서")).to_be_visible()
+            expect(page.get_by_text("1. 웹앱",exact=True)).to_be_visible()
+            page.get_by_text("영상 컷·자막 편집",exact=False).click()
+            seconds = page.get_by_label("장면 길이(초)").first
+            original=seconds.input_value()
+            seconds.fill("1")
+            expect(button("제작 파일 ZIP 받기")).to_be_disabled()
+            seconds.fill(original)
+            page.get_by_label("자막·내레이션").first.fill("테스트 장면")
+            with page.expect_download(timeout=7000) as dl:
+                button("제작 파일 ZIP 받기").click()
+            with ZipFile(dl.value.path()) as z:
+                self.assertTrue(any(n.endswith(".pptx") for n in z.namelist()))
+                self.assertIn("테스트 장면",z.read(next(n for n in z.namelist() if n.endswith(".srt"))).decode())
+            button("Slack 공지 미리보기").click()
+            expect(page.get_by_label("공지 본문")).to_be_visible()
+            expect(button("이 공지를 Slack에 전송")).to_have_count(0)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=window.innerWidth"))
+            self.assertFalse(errors)
 
     def test_guided_preview_and_official_host_bridge(self):
         with self.chromium() as (browser, expect):

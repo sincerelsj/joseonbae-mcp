@@ -102,6 +102,16 @@ input[type=checkbox]{width:auto;accent-color:#204e42}
 .embedded{padding:0 14px 16px}
 .embedded .top{min-height:48px}
 .embedded .projecthead{margin:16px 0}
+nav[aria-label="프로젝트 메뉴"]{flex-wrap:wrap}
+button[aria-pressed="true"]{background:#e1f0e1;border-color:#4d7957}
+.studio-line{border-top:1px solid #dbe1d7;padding-top:12px;display:grid;gap:6px;min-width:0}
+.studio-line .sectionline{align-items:baseline;flex-wrap:wrap;gap:6px}
+.studio-line h3{font-size:1rem}
+.studio .excerpt{white-space:pre-wrap;max-height:22rem;overflow:auto;font:inherit}
+.studio .cut{display:grid;gap:8px;margin-top:12px;border:1px solid #cbd0c3;border-radius:8px;min-width:0}
+.studio .connections{display:grid;gap:8px}
+.studio .connections div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.studio .late{color:#9a3c27;font-weight:650}
 @media(max-width:710px){.columns,.welcome{grid-template-columns:1fr}.shell{padding:0 12px 20px}.welcome{margin:18px 0}.welcome-main,.welcome-side{padding:22px}.projecthead{align-items:flex-start;flex-direction:column;gap:8px}.top{min-height:52px}.facts{gap:14px}.tasklist>div,.slides li{flex-wrap:wrap}.pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){nav{flex-wrap:wrap;gap:2px}nav button{padding:8px 9px}}
 @media(max-width:390px){.wordmark{display:none}.pair{grid-template-columns:1fr}}

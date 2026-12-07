@@ -38,6 +38,9 @@ class Brief(Input):
     title: Short | None = None
     members: list[Member] | None = Field(default=None, max_length=40)
     purpose: Long | None = None
+    target_user: Short | None = Field(default=None, description="프로젝트 결과를 쓸 대상. 발표 청중과 구분")
+    success_criteria: Short | None = Field(default=None, description="팀이 합의한 검증 방법과 성공 조건")
+    video_seconds: int | None = Field(default=None, ge=5, le=7200, description="제출 영상 길이(초)")
     start_date: date | None = None
     due_date: date | None = None
     presentation_date: date | None = Field(default=None, description="확인한 구두 발표 날짜. 제출 마감과 따로 저장")
@@ -72,6 +75,7 @@ class Slide(Input):
     speaker: Name
     seconds: int = Field(ge=1, le=14400)
     point: Short = ""
+    narration: Short = Field(default="", description="발표자가 실제로 읽을 문장. 대본과 발표자 노트에 함께 반영")
 
 
 class Window(Input):
@@ -105,7 +109,7 @@ def presentation(brief):
         return False
     if brief.get("presentation_date") or brief.get("presentation_minutes"):
         return True
-    material = r"(?:발표|프레젠테이션|presentation)\s*(?:용\s*)?(?:자료|슬라이드|pptx?|대본|파일|slides?|deck)"
+    material = r"(?:발표|프레젠테이션|presentation)\s*(?:용\s*)?(?:자료|슬라이드|pptx?|대본|파일|영상|녹화본|slides?|deck)"
     if re.search(r"발표|프레젠테이션|피칭|\bpresentation\b|\bpitch\b", re.sub(material, "", text, flags=re.I), re.I):
         return True
     if re.search(material + r"|ppt|슬라이드|피피티|\bslides?\b|\bdeck\b", text, re.I):
@@ -177,7 +181,12 @@ def names(state):
     return [m["name"] for m in state["brief"]["members"]]
 
 
+def planning_today():
+    return datetime.now(KST).date()
+
+
 def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: list[Slide] | None = None):
+    from .production import classify, ROUTES
     b = state["brief"]
     if questions(b)["next"]:
         raise ValueError(questions(b)["next"]["prompt"])
@@ -199,7 +208,8 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
             preferred = (survey.get("preferred") or member.get("role", "")).lower()
             avoids = any(k in survey.get("avoid", "").lower() for k in keywords)
             wants = any(k in preferred for k in keywords) or ("조장" in keywords and name == b.get("leader"))
-            return avoids, not wants, loads[name]
+            skilled = any(k in survey.get("strengths", "").lower() for k in keywords)
+            return avoids, not wants, not skilled, loads[name]
         person = min(available_members, key=rank)["name"]
         loads[person] += 1
         return person
@@ -209,23 +219,25 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
         return {"title": title, "owner": person, "due": day.isoformat(), "output": output}
 
     if custom_tasks is None:
+        today = planning_today()
+        if first_deadline < today:
+            raise ValueError("이미 지난 마감일이 있습니다. 제출·발표 여부와 연장 일정을 확인해 주세요.")
+        start = max(start, today)
         if not available_members:
             raise ValueError("모든 팀원이 가용 시간을 0분으로 답했습니다. 범위나 기한을 조정하고 가능한 업무를 확인해 주세요.")
-        tasks = [task("범위와 성공 기준 합의", owner("기획", "조장", "pm"), .12, b["purpose"][:170], first_deadline),
+        tasks = [task("범위와 성공 기준 합의", owner("기획", "조장", "pm"), .12, (b.get("success_criteria") or b["purpose"])[:380], first_deadline),
                  task("참고 자료 조사와 근거 정리", owner("조사", "분석", "리서치"), .35, topic + " 근거 목록", first_deadline)]
-        for item in b["deliverables"]:
-            milestone = end
-            if re.search(r"ppt|슬라이드|발표\s*자료", item, re.I):
-                who = owner("디자인", "편집", "슬라이드")
-                milestone = first_deadline
-            elif re.search(r"발표|pitch", item, re.I):
-                who = owner("발표", "진행")
-                milestone = talk_date or end
-            elif re.search(r"구현|코드|앱|프로토타입|개발", item):
-                who = owner("개발", "구현", "코드")
-            else:
-                who = owner("작성", "보고서", "편집", "디자인")
-            tasks.append(task(item[:50] + " 초안 제작", who, .67, item, milestone))
+        kinds = {classify(item) for item in b["deliverables"]}
+        for item in sorted(b["deliverables"], key=lambda x: ROUTES[classify(x)]["fraction"]):
+            kind = classify(item)
+            route = ROUTES[kind]
+            milestone = first_deadline if kind in {"slides", "script", "talk"} or (
+                kind in {"code", "video"} and (oral or "slides" in kinds)) else end
+            who = owner(*route["roles"])
+            tasks.append(task(item[:50] + " 초안 제작", who, route["fraction"], item, milestone))
+        if kinds & {"code", "video", "slides", "script"}:
+            editor = owner("검수", "테스트", "qa", "편집")
+            tasks.append(task("산출물 통합과 교차 검토", editor, .84, "다른 팀원이 파일을 열고 재생·실행 및 제출 조건 확인", first_deadline))
         if oral:
             rehearsal = max(start, talk_date - timedelta(days=1)) if talk_date else end
             tasks.append(task("발표 리허설과 예상 질문 정리", owner("발표", "기획"), 1 if talk_date else .86, "발표 대본·Q&A 메모", rehearsal))
@@ -233,8 +245,7 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
         for i, person in enumerate(m["name"] for m in available_members if not loads[m["name"]]):
             item = b["deliverables"][i % len(b["deliverables"])]
             tasks.insert(-1, task(item[:47] + " 교차 검토", person, .82, "검토 의견과 반영 확인", first_deadline))
-        if talk_date:
-            tasks.sort(key=lambda item: item["due"])
+        tasks.sort(key=lambda item: item["due"])
     else:
         if not custom_tasks or len(custom_tasks) > 60:
             raise ValueError("업무는 1~60개로 작성해 주세요.")
@@ -245,8 +256,8 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
     slides = []
     if oral:
         minutes = b.get("presentation_minutes") or 5
-        stages = [("문제와 대상", .18, b["purpose"][:180]), ("접근 방법", .23, topic + "의 방법과 선택 근거"),
-                  ("결과와 시연", .37, ", ".join(b["deliverables"])), ("결론과 질의응답", .22, "한계와 다음 단계, 예상 질문")]
+        stages = [("문제와 대상", .18, b["purpose"][:180]), ("접근 방법", .23, topic[:360] + "의 방법과 선택 근거"),
+                  ("결과와 시연", .37, ", ".join(b["deliverables"])[:400]), ("결론과 질의응답", .22, b.get("success_criteria") or "한계와 다음 단계, 예상 질문")]
         available = [m for m in available_members if "발표" not in surveys.get(m["name"], {}).get("avoid", "")]
         speakers = [m["name"] for m in available if any(k in (surveys.get(m["name"], {}).get("preferred") or m.get("role", "")).lower()
                                                         for k in ("발표", "진행", "present"))] or [m["name"] for m in available]
@@ -259,7 +270,7 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
                 seconds_left -= seconds
                 slides.append({"title": title, "speaker": speakers[i % len(speakers)], "seconds": seconds, "point": point})
         else:
-            slides = [s.model_dump(mode="json") for s in custom_slides]
+            slides = [s.model_dump(mode="json", exclude_defaults=True) | {"point": s.point} for s in custom_slides]
             if not slides or len(slides) > 40 or any(s["speaker"] not in roster for s in slides):
                 raise ValueError("각 발표 구간에 등록된 발표자를 지정해 주세요.")
             if sum(s["seconds"] for s in slides) != minutes * 60:

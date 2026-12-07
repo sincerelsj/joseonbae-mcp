@@ -129,6 +129,8 @@ def room(key, *, write=False, expected=None):
 
 
 def view(key):
+    from .production import board
+    from .slack import channel_for
     from .workspace import capabilities
     from .notion import enabled as notion_enabled
     from .references import conflicting_dates, preview_reference
@@ -158,5 +160,6 @@ def view(key):
                 "notion_url": s["exports"].get((s["plan"] or {}).get("id"), {}).get("url"),
                 "notion_needs_review": bool(s["exports"].get((s["plan"] or {}).get("id"), {}).get("uncertain")),
                 "notion_enabled": notion_enabled(r.pid), "connection_options": s.get("connection_options", {}),
+                "production": board(s), "slack_enabled": bool(channel_for(r.pid)),
                 **capabilities(r.pid), "team_meetings": list(s.get("team_meetings", {}).values()),
                 "bookings": list(s.get("bookings", {}).values())}

@@ -102,6 +102,9 @@ def project_files(state, project_id, alarms=False):
               ("제출 양식", b.get("submission_format")), ("평가 기준", b.get("requirements"))]
     if presentation(b) and b.get("presentation_date"):
         fields.append(("구두 발표일", b["presentation_date"]))
+    for label, key in (("사용 대상", "target_user"), ("성공 기준", "success_criteria"), ("영상 길이(초)", "video_seconds")):
+        if b.get(key):
+            fields.append((label, b[key]))
     brief = ["# 과제 조건", *(f"- {label} · {value or '미정'}" for label, value in fields), "", "## 참고 자료"]
     for i, ref in enumerate(state["references"], 1):
         filename = f"자료-{i:02d}.txt"
@@ -168,6 +171,9 @@ def project_files(state, project_id, alarms=False):
         f"평가 기준 · {check['requirements'] or '미정'}", bullets(
             (f"{x['name']} · {x['evidence'] or x.get('local_path') or '최종 파일명 또는 링크 확인 대기'}" for x in check["items"]),
             "산출물 · 최종 파일명 또는 링크 · 담당자"), "실제 제출 일시와 접수 확인은 제출 후 적으세요."]) + "\n"
+    from .production import current, production_files
+    if current(state):
+        files.update({"07-제작/" + path: body for path, body in production_files(state).items()})
     return files
 
 
@@ -184,17 +190,22 @@ def export(room, mode, path, offset, alarms):
         return metadata | {"path": path, "text": content[offset:end], "next_offset": end if end < len(content) else None}
     if mode == "list":
         return metadata | {"files": list(files)}
+    return archive_result(directory, files, room.revision)
+
+
+def archive_result(directory, files, revision):
     filename = directory + ".zip"
     resource = types.BlobResourceContents(uri="file:///" + filename, mimeType="application/zip",
                                          blob=base64.b64encode(zip_files(directory, files)).decode("ascii"))
     return types.CallToolResult(content=[types.TextContent(type="text", text=filename),
                                          types.EmbeddedResource(type="resource", resource=resource)],
-                                structuredContent=metadata | {"filename": filename})
+                                structuredContent={"directory": directory, "revision": revision, "filename": filename,
+                                                   "files": list(files)})
 
 
 def zip_files(directory, files):
     archive = BytesIO()
     with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
         for name, content in files.items():
-            zipped.writestr(directory + "/" + name, content.encode("utf-8"))
+            zipped.writestr(directory + "/" + name, content if isinstance(content, bytes) else content.encode("utf-8"))
     return archive.getvalue()

@@ -32,6 +32,11 @@ def full(**changes):
     return Brief(**(fields | changes))
 
 
+def setUpModule():
+    from datetime import date
+    unittest.enterModuleContext(patch("joseonbae.workflow.planning_today", return_value=date(2026, 12, 7)))
+
+
 class ProjectTests(unittest.TestCase):
     def test_intake_allows_member_activity_and_keeps_conflicting_brief_edits_separate(self):
         key = data(api.create_project())["project_key"]

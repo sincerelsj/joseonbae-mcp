@@ -1,5 +1,25 @@
 # 조선배 계정·연결 준비표
 
+## 12월 7일 개발본에서 확인한 연결
+
+| 기능 | 현재 범위 | 실제 사용 전 확인 |
+| --- | --- | --- |
+| 대화와 검색 | 기본 Claude Sonnet과 Qwen 임베딩으로 9개 문서를 검색한다. GPT 추가는 보류했다. | [Model Connectors](https://docs.be-myagent.ai/provider-guide/flow/editor/models)에서 키를 넣는 모델은 워크스페이스 단위다. 개인 키를 채팅에 입력하지 않는다. |
+| 공식 기술 문서·코드 샘플 | [Microsoft Learn](https://learn.microsoft.com/en-us/training/support/mcp)의 검색·본문·코드 예제 3개를 에이전트의 도구 포트에 연결했다. | 공개 기술 키워드로 검색한다. Office 문서 검색과 PPTX 파일 생성은 별도 작업이다. |
+| 공개 저장소 | [DeepWiki](https://docs.devin.ai/work-with-devin/deepwiki-mcp)의 read_wiki_structure와 read_wiki_contents를 연결했다. | 공개 GitHub 저장소명만 사용한다. 미색인 저장소는 원문과 라이선스를 직접 확인한다. 코드 푸시·비공개 저장소 접근 권한은 부여하지 않는다. |
+| 일정·길이 | 빌더 기본 현재 날짜와 계산기를 연결했다. | Asia/Seoul의 오늘을 먼저 확인한다. 각 작업의 의존 순서와 발표·영상 합계를 검산한다. |
+| 팀별 외부 계정 | Notion·Slack·Drive·Calendar는 아래 서버 설정이 있어야 쓸 수 있다. | 팀을 만들고 **제작·연결 → 팀 전용 연결 설정**에서 프로젝트 ID를 확인한다. 서비스별로 서버 한 대에 지정한 한 프로젝트까지 지원한다. 학생마다 로그인할 필요가 없다. |
+
+### 한 팀에 Slack 공지 연결
+
+1. 관리자는 [Slack 앱 설정](https://api.slack.com/apps)에서 팀 앱에 봇 권한 [chat:write](https://docs.slack.dev/reference/methods/chat.postMessage/)를 부여하고 해당 워크스페이스에 설치한다. 공지할 채널에만 앱을 초대한다. 채널 정보에서 채널 ID를 확인한다.
+2. 빌더의 **조선배 팀 프로젝트 MCP 서버**에서 시크릿에 `SLACK_BOT_TOKEN`, 환경 변수에 `SLACK_TEAM_PROJECT`와 `SLACK_CHANNEL_ID`를 지정한다. 첫 번째 ID는 조선배 프로젝트 ID, 두 번째는 Slack 채널 ID다. DM과 임의 채널 입력은 받지 않는다. Notion은 `NOTION_TOKEN`을 시크릿에, `NOTION_PARENT_ID`와 `NOTION_TEAM_PROJECT`를 환경 변수에 설정한다. [Notion 페이지 생성](https://developers.notion.com/reference/post-page)과 [빌더 MCP 설정](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp)을 참고한다.
+3. 새 설정과 도구가 포함된 MCP 릴리즈가 운영 중이면 Agent 편집기의 MCP 도구 카드에서 필요한 도구를 선택해 연결한다. 서버 설정이 바뀌면 기존에 검수한 릴리즈에 자동으로 적용됐다고 가정하지 않는다.
+4. 대표가 계획을 승인하고 **Slack 공지 미리보기**에서 채널 ID와 보낼 본문을 읽는다. `preview_slack`은 전송하지 않는다. 대표가 같은 전송을 명시적으로 승인한 경우 `send_slack`이 10분간 유효한 일회용 확인값을 사용한다. 내용 변경·채널 변경·시간 초과 시 다시 미리 본다. 결과가 불분명하면 채널을 먼저 확인한다. 같은 내용의 자동 재전송은 없다.
+5. Notion은 승인본당 하위 페이지 한 장을 만들고 당시의 목표·기준·작업 상태를 적는다. 계속 동기화된다고 안내하지 않는다. 입력이 없으면 같은 화면에서 작업표와 복사용 공지, 프로젝트 폴더에서 ICS를 받는다. 키를 지시문·지식 문서·채팅·Git에 넣지 않는다.
+
+### 기존 설정 가이드
+
 2026년 12월 4일 기준. 대표 계정으로 빌더에 접속해 조선배 MCP를 Git 소스 빌드로 띄운다. 이미 운영 중인 서버가 있으면 공개 HTTPS 주소로 연결할 수 있다. 이 도구로 과제 접수부터 투표, 역할 수락, 발표 계획, 제출 점검까지 시연한다. 원 기획의 킥오프 결과물을 Notion 페이지로 보여 줄 때 Notion을 연결한다. Drive 원문 가져오기와 Google Calendar 직접 등록은 각각 선택할 수 있다. [Git 빌드 입력값](../README.md#카카오-빌더에서-git으로-도구-서버-띄우기) · [공모전 빌더 공지](https://arena.aifactory.space/bemyagent/notices/3d44354e-eefd-4395-933c-c01df4774673)
 
 ## 누가 무엇을 준비하나
@@ -10,7 +30,7 @@
 | --- | --- | --- |
 | **출품 필수 · Be My Agent 빌더** | 참가 대표가 등록한 이메일로 초대를 받아 첫 비밀번호를 설정한다. 함께 제작할 개발자가 있으면 조직과 워크스페이스에 초대한다. | 해당 워크스페이스에서 Agent를 만들 수 있어야 한다. 첫 초대를 계속 받지 못하면 빌더 고객지원에 재발송을 요청한다. [로그인 안내](https://docs.be-myagent.ai/provider-guide/account/login) · [빌더 고객지원](https://help-bemyagent.kakaoenterprise.com/hc/ko/requests/new) |
 | **조선배 필수 · 자체 MCP** | Git 빌드는 저장소 읽기 토큰을 준비한다. 외부 연결을 택하면 운영 중인 HTTPS `/mcp` 주소와 필요한 인증 헤더를 준비한다. 두 방식 모두 SQLite 파일을 유지할 공간이 필요하다. | 빌더 **리소스 → MCP Server → MCP Server 생성**에서 방식을 선택한다. 자체 빌드는 검수·배포 후 **운영 중**, 외부 연결은 **사용 가능** 상태에서 팀 생성·재조회를 확인한다. [MCP 등록 가이드](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp) |
-| **대화·Knowledge · 빌더 안에서 설정** | 제작자가 같은 워크스페이스에서 도구 호출 지원 대화 모델과 한국어 문서를 검색할 임베딩 모델을 확인한다. 운영자 제공 모델을 쓸 때 개인 GPT·Claude API 키나 별도 벡터 DB 계정은 필요 없다. 자체 모델을 선택할 때만 해당 제공자의 자격 증명을 준비한다. | 대화 모델을 에이전트 카드에 지정하고, 임베딩으로 [운영 문서 8개](knowledge/)를 색인한다. **처리 완료** 후 Knowledge를 도구 모드로 연결하고 실제 질문에서 근거 문단을 확인한다. [모델](https://docs.be-myagent.ai/provider-guide/flow/editor/models) · [Knowledge](https://docs.be-myagent.ai/provider-guide/flow/editor/knowledge) |
+| **대화·Knowledge · 빌더 안에서 설정** | 제작자가 같은 워크스페이스에서 도구 호출 지원 대화 모델과 한국어 문서를 검색할 임베딩 모델을 확인한다. 운영자 제공 모델을 쓸 때 개인 GPT·Claude API 키나 별도 벡터 DB 계정은 필요 없다. 자체 모델을 선택할 때만 해당 제공자의 자격 증명을 준비한다. | 대화 모델을 에이전트 카드에 지정하고, 임베딩으로 [운영 문서 9개](knowledge/)를 색인한다. **처리 완료** 후 Knowledge를 도구 모드로 연결하고 실제 질문에서 근거 문단을 확인한다. [모델](https://docs.be-myagent.ai/provider-guide/flow/editor/models) · [Knowledge](https://docs.be-myagent.ai/provider-guide/flow/editor/knowledge) |
 | **Notion 승인본 · 기획서의 킥오프 시연** | Notion 워크스페이스 **소유자**가 내부 연결을 만들고, 연결에 시연용 상위 페이지의 읽기·콘텐츠 추가 권한을 준다. | 조선배 서버가 Notion 공식 REST API로 승인 버전의 하위 페이지를 만든다. 같은 승인본을 다시 요청하면 한 페이지여야 한다. 미연결 시 승인본 조회와 계획 Markdown을 제공한다. [Notion 내부 연결](https://developers.notion.com/guides/connections-and-tokens/internal-connections) |
 | **Drive 원문 가져오기 · 선택** | Google 계정 소유자가 시험할 문서를 열 수 있어야 한다. Cloud 프로젝트를 설정할 권한자와 협력해 해당 OAuth 앱에 읽기를 승인한다. | 조선배 서버에서 Google Drive MCP를 호출한다. 대표가 지정한 파일 ID의 본문 한 구절까지 확인한다. 미연결 시 파일 첨부·본문 붙여넣기를 사용한다. 일반 링크만 주면 북마크로 보관한다. [Drive 도구](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/read_file_content) |
 | **Calendar 일정 등록 · 선택** | Drive와 같은 Google 계정·Cloud 프로젝트를 쓸 수 있다. 팀 캘린더 ID, 해당 계정의 일정 쓰기 권한, OAuth 일정 범위가 필요하다. Calendar만 선택해도 된다. | 팀원이 입력한 가능 시간으로 공통 후보를 먼저 계산한다. 대표가 확정하면 조선배 서버가 Google Calendar MCP로 한 건을 등록한다. 미연결 시 후보표와 캘린더 파일(ICS)을 사용한다. [Calendar 도구](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/create_event) |
@@ -27,7 +47,7 @@
 | **Google을 선택한 서버** | `GOOGLE_USER_CREDENTIALS`는 사용자가 OAuth에 동의한 뒤 발급된 `authorized_user` JSON **파일의 경로**다. 클라이언트 ID를 만들 때 받은 설정 파일은 동의 과정에 쓴다. `GOOGLE_TEAM_PROJECT`는 **조선배의** `project_id`, `GOOGLE_TEAM_CALENDAR`는 일정 등록을 선택할 때만 넣는 캘린더 ID다. `GOOGLE_MCP_ACCESS_TOKEN`은 단기 시험용 대안이다. [Google 구현](../joseonbae/workspace.py) |
 | **빌더 운영 API를 호출하는 환경** | 제작자가 **설정 → API 키**에서 호출 대상을 조선배로 지정해 발급한다. 심사 호출에는 빌더가 제공한 `/agent/v1/run`까지의 POST 주소와 이 키를 쓴다. 키는 서버 측 호출 환경에 보관한다. [릴리즈 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints) |
 
-시연 팀을 먼저 생성하면 `get_project`의 구조화 결과에서 `project_id`를 얻을 수 있다. 현재 Google과 Notion은 서비스별로 서버 한 대에서 지정한 조선배 프로젝트 한 곳에 연결된다. 심사자가 새 팀을 만들면 기본 협업 기능을 쓰고, 외부 기록까지 재현할 때는 해당 권한이 설정된 시연 팀에서 진행한다. 여러 팀이 각자 외부 계정을 연결하는 버전에는 팀별 자격 증명 저장·철회가 추가로 필요하다. [팀 상태와 접근 권한](../joseonbae/store.py)
+시연 팀을 먼저 생성하면 `get_project`의 구조화 결과에서 `project_id`를 얻을 수 있다. 현재 Google·Notion·Slack은 서비스별로 서버 한 대에서 지정한 조선배 프로젝트 한 곳에 연결된다. 심사자가 새 팀을 만들면 기본 협업 기능을 쓰고, 외부 기록까지 재현할 때는 해당 권한이 설정된 시연 팀에서 진행한다. 여러 팀이 각자 외부 계정을 연결하는 버전에는 팀별 자격 증명 저장·철회가 추가로 필요하다. [팀 상태와 접근 권한](../joseonbae/store.py)
 
 ### 외부 계정에서 할 일
 

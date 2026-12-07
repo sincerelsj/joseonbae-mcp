@@ -17,6 +17,11 @@ from joseonbae.workflow import Brief, Window, fresh_project
 
 
 class FolderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from datetime import date
+        cls.enterClassContext(patch("joseonbae.workflow.planning_today", return_value=date(2027, 4, 1)))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

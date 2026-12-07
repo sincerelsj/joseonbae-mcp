@@ -6,6 +6,7 @@ import uuid
 import httpx
 
 from .store import room
+from .production import board
 from .workflow import stable_id
 
 
@@ -14,7 +15,7 @@ def enabled(pid):
 
 
 def rich(text):
-    return [{"type": "text", "text": {"content": text[:1900]}}]
+    return [{"type": "text", "text": {"content": text[i:i+1900]}} for i in range(0, len(text), 1900)]
 
 
 def block(kind, text):
@@ -44,6 +45,8 @@ def publish(key, plan_id, retry_if_missing=False):
         uncertain = bool(old.get("uncertain") or old.get("attempt"))
         exports[plan_id] = {"attempt": attempt, "busy_until": time.time() + 120, "uncertain": uncertain}
         title = f"{r.state['brief']['title'][:120]} · 조선배 {r.pid[:7]}-{plan_id}"
+        brief = r.state["brief"]
+        items = board({**r.state, "draft": None})["items"]
     url = None
     try:
         with httpx.Client(base_url="https://api.notion.com/v1/", headers={"Authorization": "Bearer " + token,
@@ -63,8 +66,18 @@ def publish(key, plan_id, retry_if_missing=False):
             if not url and uncertain and not retry_if_missing:
                 raise ValueError("직전 전송 결과가 불확실합니다. 상위 페이지를 확인한 뒤 새로고침하고 필요하면 페이지 다시 만들기를 선택해 주세요.")
             if not url:
-                children = [block("heading_2", plan["topic"]), block("paragraph", "제출 양식 · " + plan["submission_format"])]
-                children += [block("to_do", f"{t['title']} | {t['owner']} | {t['due']} | {t['output']}") for t in plan["tasks"]]
+                children = [block("heading_2", plan["topic"]), block("paragraph", "목표 · " + brief["purpose"]),
+                            block("paragraph", f"제출 {brief['due_date']} · {plan['submission_format']}")]
+                for label, field in (("사용 대상", "target_user"), ("성공 기준", "success_criteria"), ("평가 기준", "requirements")):
+                    if brief.get(field):
+                        children.append(block("paragraph", label + " · " + brief[field]))
+                children.append(block("heading_2", "산출물별 도구와 검토 기준"))
+                children.extend(block("paragraph", f"{i['name']} · {i['tool']}\n{i['check']}") for i in items)
+                children.append(block("heading_2", "담당과 기한 · 내보낸 시점의 진행 상황"))
+                for t in sorted(plan["tasks"], key=lambda x: x["due"]):
+                    item = block("to_do", f"{t['title']} | {t['owner']} | {t['due']} | {t['output']}")
+                    item["to_do"]["checked"] = t["status"] == "완료"
+                    children.append(item)
                 if plan["slides"]:
                     children.append(block("heading_2", "발표 구성"))
                     if plan.get("presentation_date"):
