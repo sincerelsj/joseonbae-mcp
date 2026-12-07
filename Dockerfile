@@ -13,7 +13,7 @@ ENV PYTHONUNBUFFERED=1 \
     JOSEONBAE_DB=/var/lib/joseonbae/projects.sqlite3
 WORKDIR /app
 COPY requirements.txt ./
-RUN python -m pip install --no-cache-dir -r requirements.txt \
+RUN python -m pip install --no-cache-dir --upgrade pip==26.3 && python -m pip install --no-cache-dir -r requirements.txt \
     && groupadd --gid 10001 joseonbae \
     && useradd --uid 10001 --gid 10001 --no-create-home joseonbae \
     && install -d -o joseonbae -g joseonbae /var/lib/joseonbae

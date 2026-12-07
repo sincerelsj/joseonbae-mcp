@@ -1,6 +1,9 @@
 :root{font-family:Inter,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;color:#192f2c;background:#f5f4ed;line-height:1.55;font-size:15px;word-break:keep-all;overflow-wrap:anywhere}
 *{box-sizing:border-box}
 body{margin:0}
+.oss-notices{max-width:1100px;margin:0 auto;padding:8px 24px 20px;color:#51635a;font-size:.8rem}
+.oss-notices summary{cursor:pointer;width:fit-content}
+.oss-notices pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;max-height:20rem;overflow:auto}
 button,input,select,textarea{font:inherit}
 button{background:#fffef9;color:#233e38;border:1px solid #b8c4b8;border-radius:8px;padding:8px 14px;font-size:.88rem;font-weight:650;cursor:pointer;line-height:1.45}
 button:hover:not(:disabled){background:#edf2e8;border-color:#5b7966}
