@@ -105,8 +105,9 @@ class PostgresFlow(unittest.TestCase):
             next_check_at=datetime.fromisoformat("2030-01-05T10:00:00+09:00"))
         v = store.view(a)
         mid = v["minutes"][0]["id"]
-        server.approve_plan(a, v["draft"]["id"])
         member = store.redeem(server.issue_invite(a, "윤")["invite_code"])
+        server.review_assignment(member, v["draft"]["id"], "수락")
+        server.approve_plan(a, v["draft"]["id"])
         ctx = server.read_team_context(member)
         task = next(r for r in ctx["rows"] if r["mine"])
         server.share_work_update(member, ctx["basis"], task["id"], 0, "공유한 원화", target="웹툰")
@@ -117,6 +118,8 @@ class PostgresFlow(unittest.TestCase):
                 rows = con.execute("SELECT * FROM " + name).fetchall()
                 self.assertEqual({r["project_id"] for r in rows}, {room.pid}, name)
             self.assertTrue(con.execute("SELECT matches_plan FROM shared_work").fetchone()["matches_plan"])
+            self.assertEqual(con.execute("SELECT assignment_response->>'decision' AS choice FROM team_members WHERE member='윤'").fetchone()["choice"], "수락")
+            self.assertEqual(con.execute("SELECT status FROM project_schedule WHERE kind='follow_up'").fetchone()["status"], "checkpoint")
             self.assertEqual(con.execute("SELECT count(*) AS n FROM project_tasks WHERE meeting_id=? AND matches_goal", (mid,)).fetchone()["n"], 1)
             schedule = con.execute("SELECT * FROM project_schedule").fetchall()
             self.assertEqual({x["kind"] for x in schedule}, {"task","submission","follow_up"})
@@ -130,6 +133,7 @@ class PostgresFlow(unittest.TestCase):
         with store.room(a) as room:
             self.assertFalse(room.con.execute("SELECT matches_plan FROM shared_work").fetchone()["matches_plan"])
             self.assertFalse(room.con.execute("SELECT matches_goal FROM project_tasks").fetchone()["matches_goal"])
+            self.assertEqual(room.con.execute("SELECT status FROM project_schedule WHERE kind='follow_up'").fetchone()["status"], "review")
 
     def test_one_week_video_team_continues_from_approved_schedule(self):
         from joseonbae import pg_admin, server

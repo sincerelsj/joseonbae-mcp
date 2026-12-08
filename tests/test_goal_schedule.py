@@ -51,6 +51,7 @@ class GoalScheduleTests(unittest.TestCase):
         v = server.record_meeting(self.key, **args).structuredContent
         self.assertEqual(len(v["minutes"]),1)
         self.assertIsNone(v["plan"])
+        self.assertEqual([t["title"] for t in v["draft"]["tasks"]], ["4컷 교체"])
         self.assertEqual(v["draft"]["tasks"][-1]["meeting_id"],v["minutes"][0]["id"])
         self.assertIn("자막 색", server.read_team_context(self.key)["prompt"])
         server.approve_plan(self.key,v["draft"]["id"])
@@ -64,6 +65,19 @@ class GoalScheduleTests(unittest.TestCase):
             e = next(e for e in events if title in str(e["SUMMARY"]))
             self.assertEqual(e.decoded("DTSTART").astimezone(KST).strftime("%H:%M"), expected)
             self.assertEqual(len(e.walk("VALARM")),1)
+
+    def test_first_meeting_adds_only_agreed_task_without_choosing_speakers(self):
+        server.update_brief(self.key, Brief(presentation_required=True, presentation_minutes=5))
+        task = Task(title="새 대사", owner="윤", due="2030-01-04 11:00")
+        v = server.record_meeting(self.key, "대사 검토", actions=[task]).structuredContent
+        self.assertEqual([t["title"] for t in v["draft"]["tasks"]], ["새 대사"])
+        self.assertEqual(v["draft"]["slides"], [])
+        self.assertIsNone(v["plan"])
+        server.record_meeting(self.key, "표현 검토", open_questions=["자막 색"])
+        new = server.update_brief(self.key, Brief(purpose="수락 과정 설명")).structuredContent
+        v = server.record_meeting(self.key, "표현 검토", open_questions=["자막 색"]).structuredContent
+        self.assertEqual(len(v["minutes"]), len(new["minutes"]) + 1)
+        self.assertNotEqual(v["minutes"][-2]["id"], v["minutes"][-1]["id"])
 
     def test_goal_change_rejects_stale_updates_and_preserves_minutes(self):
         server.record_meeting(self.key, "초안 회의", ["이전 목표의 결정"])

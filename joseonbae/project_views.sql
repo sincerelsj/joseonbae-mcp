@@ -9,7 +9,8 @@ FROM joseonbae.projects, LATERAL (SELECT state::jsonb s, state::jsonb->'brief' b
 CREATE OR REPLACE VIEW joseonbae.team_members WITH (security_invoker=true) AS
 SELECT id AS project_id, revision, m->>'name' AS member, m->>'role' AS suggested_role,
  state::jsonb->'preferences'->(m->>'name') AS preferences, state::jsonb->'availability'->(m->>'name') AS availability,
- state::jsonb->'draft'->'reviews'->(m->>'name') AS assignment_response
+ CASE WHEN state::jsonb->'draft'->>'id' IS NOT NULL THEN state::jsonb->'draft'->'reviews'->(m->>'name')
+ ELSE state::jsonb->'plan'->'reviews'->(m->>'name') END AS assignment_response
 FROM joseonbae.projects, LATERAL jsonb_array_elements(state::jsonb->'brief'->'members') m;
 
 CREATE OR REPLACE VIEW joseonbae.team_ideas WITH (security_invoker=true) AS
@@ -44,8 +45,9 @@ SELECT project_id, revision, 'submission' AS kind, title, NULL::text AS assignee
 UNION ALL SELECT project_id,revision,'task',task,assignee,due_on,due_kst,meeting_id,
  CASE WHEN matches_goal IS FALSE THEN 'review' WHEN plan_kind='draft' THEN 'draft' ELSE status END FROM joseonbae.project_tasks
 UNION ALL SELECT project_id,revision,'follow_up',coalesce(agenda->>0,'회의 후속 확인'),NULL,
- (next_check_at AT TIME ZONE 'Asia/Seoul')::date,(next_check_at AT TIME ZONE 'Asia/Seoul')::time,meeting_id,'checkpoint'
- FROM joseonbae.meeting_minutes WHERE next_check_at IS NOT NULL
+ (next_check_at AT TIME ZONE 'Asia/Seoul')::date,(next_check_at AT TIME ZONE 'Asia/Seoul')::time,meeting_id,
+ CASE WHEN m.goal_version=g.goal_version THEN 'checkpoint' ELSE 'review' END
+ FROM joseonbae.meeting_minutes m JOIN joseonbae.project_goals g USING(project_id,revision) WHERE next_check_at IS NOT NULL
 UNION ALL SELECT id,revision,'meeting','팀 회의',NULL,((e->>'start')::timestamptz AT TIME ZONE 'Asia/Seoul')::date,
  ((e->>'start')::timestamptz AT TIME ZONE 'Asia/Seoul')::time,k,'confirmed'
  FROM joseonbae.projects, LATERAL jsonb_each(state::jsonb->'team_meetings') entries(k,e) WHERE e->>'status'='confirmed'

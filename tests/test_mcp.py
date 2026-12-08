@@ -135,6 +135,7 @@ class TransportTests(unittest.TestCase):
                         actions=[{"title":"원화 검토","owner":"윤","due":"2030-01-04T16:00:00+09:00"}])
                     ctx = await call("read_team_context", project_key=key)
                     self.assertEqual(ctx["schedule"][-1]["due_time"], "16:00")
+                    self.assertEqual([t["title"] for t in ctx["schedule"]], ["원화 검토"])
                     self.assertIn("4컷 수정",ctx["prompt"])
                     self.assertEqual(ctx["plan_state"], "수락 전 초안")
         asyncio.run(check())

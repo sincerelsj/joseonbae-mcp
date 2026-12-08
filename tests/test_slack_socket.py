@@ -193,6 +193,7 @@ class SlackFlow(unittest.TestCase):
             view = store.view(key)
             self.assertFalse(view["polls"])
             self.assertEqual(view["draft"]["tasks"][-1]["meeting_id"], view["minutes"][0]["id"])
+            self.assertEqual(len(view["draft"]["tasks"]), 1)
             self.assertFalse(view["plan"])
 
     def test_single_person_rehearsal_private_buttons_leave_no_team_or_vote(self):

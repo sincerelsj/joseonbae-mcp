@@ -300,11 +300,14 @@ def planning_today():
     return datetime.now(KST).date()
 
 
-def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: list[Slide] | None = None):
+def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: list[Slide] | None = None,
+               *, suggest_speakers=True):
     from .production import classify, ROUTES
     b = state["brief"]
-    if questions(b)["next"]:
-        raise ValueError(questions(b)["next"]["prompt"])
+    missing = questions(b)["next"]
+    # Meeting actions do not require a speaker roster or a finished presentation brief.
+    if missing and (suggest_speakers or missing["key"] not in {"presentation_required", "presentation_minutes", "audience"}):
+        raise ValueError(missing["prompt"])
     start, end = date.fromisoformat(b["start_date"]), date.fromisoformat(b["due_date"])
     oral = presentation(b)
     talk_date = date.fromisoformat(b["presentation_date"]) if oral and b.get("presentation_date") else None
@@ -387,7 +390,7 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
         if t["due"] == b["due_date"] and b.get("due_time") and (t.get("due_time") or "") > b["due_time"]:
             raise ValueError("마감일의 업무 시각이 제출 시각보다 늦습니다.")
     slides = []
-    if oral:
+    if oral and (suggest_speakers or custom_slides is not None):
         minutes = b.get("presentation_minutes") or 5
         stages = [("문제와 대상", .18, b["purpose"][:180]), ("접근 방법", .23, topic[:360] + "의 방법과 선택 근거"),
                   ("결과와 시연", .37, ", ".join(b["deliverables"])[:400]), ("결론과 질의응답", .22, b.get("success_criteria") or "한계와 다음 단계, 예상 질문")]

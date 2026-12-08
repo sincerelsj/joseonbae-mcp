@@ -707,18 +707,24 @@ def record_meeting(project_key: str, notes: Long,
         for key, at in (("held_at", held_at), ("next_check_at", next_check_at)):
             if at:
                 item[key] = at.astimezone(KST).isoformat()
-        mid = stable_id(item)
-        if not any(m["id"] == mid for m in r.state["minutes"]):
-            b = r.state["brief"]
+        b = r.state["brief"]
+        goal_version = stable_id([b, r.state["topic"]])
+        mid = stable_id([goal_version, item])
+        # Legacy minutes used an ID based on the record alone. Retrying them on the
+        # same goal is a no-op. A new goal must retain its own meeting and actions.
+        previous_id = stable_id(item)
+        if not any(m["id"] == mid or (m["id"] == previous_id and m.get("goal_version") == goal_version)
+                   for m in r.state["minutes"]):
             r.state["minutes"].append(item | {"id": mid, "goal": b.get("purpose", ""),
-                "goal_version": stable_id([b, r.state["topic"]]), "recorded_at": datetime.now(KST).isoformat()})
+                "goal_version": goal_version, "recorded_at": datetime.now(KST).isoformat()})
             if actions:
-                base = r.state["draft"] or r.state["plan"] or build_plan(r.state)
-                if base["inputs_id"] != stable_id([b, r.state["topic"]]):
+                base = r.state["draft"] or r.state["plan"]
+                if base and base["inputs_id"] != goal_version:
                     raise ValueError("팀 목표가 바뀌었어요. 새 기준으로 계획 초안을 먼저 확인해 주세요.")
-                existing = [Task(**{k: t[k] for k in Task.model_fields if k in t}) for t in base["tasks"]]
+                existing = [Task(**{k: t[k] for k in Task.model_fields if k in t}) for t in (base or {}).get("tasks", [])]
                 linked = [action.model_copy(update={"meeting_id": mid}) for action in actions]
-                save_draft(r.state, build_plan(r.state, existing + linked, [Slide(**s) for s in base["slides"]] or None))
+                slides = [Slide(**s) for s in (base or {}).get("slides", [])] or None
+                save_draft(r.state, build_plan(r.state, existing + linked, slides, suggest_speakers=False))
     return result(project_key, "회의 결정을 기록했습니다.")
 
 
