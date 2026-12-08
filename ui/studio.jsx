@@ -1,9 +1,14 @@
 import { useState } from "react";
+import { Archive, ChevronRight, Code2, FileText, Mic2, Presentation, Video, NotebookPen, Paperclip } from "lucide-react";
+import { Person, When } from "./workspace.jsx";
+import { clockText, durationText } from "./example.js";
 
-function ProductionDownload({v,call,bridge}) {
+function ProductionDownload({v,call,bridge,view,go}) {
   const [cuts,setCuts]=useState(v.production.cuts);
   const [status,setStatus]=useState("");
   const [busy,setBusy]=useState(false);
+  const [stage,setStage]=useState("comic"), [opened,setOpened]=useState(null);
+  const demo=view.videoDemo;
   const target=v.brief.video_seconds || 60;
   const total=cuts.reduce((n,s)=>n+Number(s.seconds),0);
   function edit(i,key,value) {
@@ -20,8 +25,39 @@ function ProductionDownload({v,call,bridge}) {
       setStatus(value.files.length+"개 파일의 다운로드를 요청했어요. 제출 전에 원고와 실제 결과를 대조하세요.");
     } catch(e){setStatus(e.message);} finally{setBusy(false);}
   }
-  return <form className="stack" onSubmit={download}>
-    {!!cuts.length&&<details><summary>영상 컷·자막 편집 · {total}/{target}초{!v.brief.video_seconds?" (60초 가정)":""}</summary>
+  return <form className="stack production-download" onSubmit={download}>
+    {demo&&<>
+      <div className="sectionline">
+        <div className="seg" role="group" aria-label="제작 단계">
+          {[["comic","웹툰 콘티"],["movie","영상·자막"]].map(([key,label])=><button key={key} type="button"
+            aria-pressed={stage===key} onClick={()=>{setStage(key);setOpened(null);}}>{label}</button>)}
+        </div>
+        <button type="button" className="quiet" onClick={()=>go("files")}>파일 관리 <ChevronRight size={14}/></button>
+      </div>
+      <p className="muted">{stage==="comic"?"시나리오를 6컷으로 나눴어요. 장면을 누르면 그림 설명과 대사, 이어서 찍을 화면이 열려요.":
+        "편집 목표 "+durationText(target)+" · 공모전 제한 "+durationText(demo.limit)+" · 편집 내용은 이번 제작 ZIP에 반영돼요."}</p>
+      <div className="records">{cuts.map((cut,i)=>{
+        const p=demo.panels[i], start=cuts.slice(0,i).reduce((n,c)=>n+Number(c.seconds),0);
+        const comic=stage==="comic";
+        return <div key={i} className="record">
+          <button type="button" className="record-button cut-row" aria-expanded={opened===i} onClick={()=>setOpened(opened===i?null:i)}>
+            <span className="cut-start">{comic?(i+1)+"컷":clockText(start)}</span>
+            <span className="row-title">{cut.title}</span>
+            <small>{comic?p.speaker:cut.seconds+"초"}</small><ChevronRight className="chev" size={15}/>
+          </button>
+          {opened===i&&(comic?<div className="row-more">
+            <p><b>그림</b>{p.comic}</p><p><b>{p.speaker}</b>“{p.line}”</p><p><b>실제 시연</b>{p.capture}</p>
+          </div>:<fieldset className="cut">
+            <legend>{clockText(start)} – {clockText(start+cut.seconds)}</legend>
+            <label>장면 길이(초)<input type="number" required min={1} max={target} value={cut.seconds} onChange={e=>edit(i,"seconds",Number(e.target.value))}/></label>
+            <label>화면<textarea rows={3} required maxLength={400} value={cut.text} onChange={e=>edit(i,"text",e.target.value)}/></label>
+            <label>자막·내레이션<textarea rows={2} required maxLength={400} value={cut.narration} onChange={e=>edit(i,"narration",e.target.value)}/></label>
+          </fieldset>)}
+        </div>;
+      })}</div>
+      {cuts.some(c=>!c.text.trim()||!c.narration.trim()||!Number.isInteger(c.seconds)||c.seconds<1)&&<p role="alert">영상·자막에서 각 장면의 길이와 화면, 대사를 확인하세요.</p>}
+    </>}
+    {!demo&&!!cuts.length&&<details><summary>영상 컷·자막 편집 · {total}/{target}초{!v.brief.video_seconds?" (60초 가정)":""}</summary>
       <small>이 편집은 이번 다운로드에만 반영돼요. 프로젝트 정보에서 영상 길이를 바꿀 수 있어요.</small>
       {cuts.map((c,i)=><fieldset key={i} className="cut"><legend>{i+1} · {c.title}</legend>
         <label>장면 길이(초)<input type="number" required min={1} max={target} value={c.seconds} onChange={e=>edit(i,"seconds",Number(e.target.value))}/></label>
@@ -30,13 +66,14 @@ function ProductionDownload({v,call,bridge}) {
       </fieldset>)}
     </details>}
     {!!cuts.length&&total!==target&&<p role="alert">총 {target}초에 맞춰 {Math.abs(total-target)}초를 {total>target?"줄여":"늘려"} 주세요.</p>}
-    <div className="actions"><button className="primary" disabled={busy||!!cuts.length&&total!==target}>제작 파일 ZIP 받기</button></div>
-    <small>선택한 과제에 맞춰 편집 가능한 초안을 만들어요. 영상은 촬영 대본과 SRT, 코드는 실행 예제와 테스트를 받아요.</small>
+    <div className="actions"><button className="primary" disabled={busy||!!cuts.length&&total!==target||cuts.some(c=>!c.text.trim()||!c.narration.trim()||!Number.isInteger(c.seconds)||c.seconds<1)}><Archive/>제작 파일 ZIP 받기</button></div>
+    {demo?<small>제작 계획, 웹툰 콘티와 대사, 촬영 대본, SRT 자막 초안을 담아요. 원화와 영상은 팀이 제작해요.</small>:
+      <small>편집할 수 있는 초안이에요.{cuts.length>0&&" 영상은 촬영 대본과 자막 파일을 포함해요."}{v.production.items.some(i=>i.kind==="code")&&" 코드는 실행 예제와 테스트를 포함해요."}</small>}
     {status&&<p role="status">{status}</p>}
   </form>;
 }
 
-function Sharing({v,call,go,saveFile}) {
+export function Sharing({v,call,go,saveFile}) {
   const [preview,set]=useState(null);
   const owner=v.access==="owner";
   const approved=!!v.plan&&!v.draft&&!v.plan_outdated;
@@ -55,7 +92,7 @@ function Sharing({v,call,go,saveFile}) {
     "- ["+(t.status==="완료"?"x":" ")+"] "+[t.due,t.owner,t.title,t.output].join(" · "))].filter(Boolean).join("\n\n");
   return <section className="card stack"><h2>내 앱에서 이어가기</h2>
     <p>회의 준비와 자료 정리는 계정 연결 없이 가능해요. Notion·Slack·Google은 필요할 때 본인 Claude에서 연결하세요.</p>
-    <button onClick={()=>go(6)}>내 Claude에서 할 일 고르기</button>
+    <button onClick={()=>go("personal")}>내 Claude에서 할 일 고르기</button>
     {services.some(([,enabled])=>enabled)&&<small>기존 팀 공용 연결 · {services.filter(([,enabled])=>enabled).map(([name])=>name).join(", ")}. 개인 Claude와 별도예요.</small>}
     {!approved?<p>대표가 최신 계획을 승인하면 공지와 작업표를 준비해요.</p>:<>
       <div className="actions">
@@ -73,35 +110,36 @@ function Sharing({v,call,go,saveFile}) {
         {preview.status==="sent"&&<p>이미 보낸 공지예요.</p>}
       </section>}
     </>}
-    <button onClick={()=>go(4)}>일정 파일과 알림 설정 열기</button>
+
   </section>;
 }
 
+const itemIcons={code:Code2,video:Video,slides:Presentation,script:NotebookPen,talk:Mic2,report:FileText};
+
 export function Studio(props) {
-  const {v,go,ask}=props;
-  const p=v.production, b=v.brief;
-  if(!p)return <p>이 화면을 지원하는 최신 서버로 프로젝트를 다시 열어 주세요.</p>;
-  const ready=["초안","확정"].includes(p.phase);
-  return <div className="columns studio"><div className="stack">
-    <section className="card stack"><div className="sectionline"><h2>팀의 목표</h2><button className="quiet" onClick={()=>go(0)}>조건 확인</button></div>
-      <p>{b.purpose||"누구의 어떤 문제를 풀지 정해 보세요."}</p>
-      <p>사용 대상 · {b.target_user||"미정"}<br/>성공 기준 · {b.success_criteria||"무엇을 확인하면 목표를 이뤘다고 볼까요?"}</p>
-      {!!p.unassigned_roles.length&&<div><small>희망 역할 미정 · {p.unassigned_roles.join(", ")}</small> <button className="textbutton" onClick={()=>go(2)}>팀 활동 열기</button></div>}
-    </section>
-    <section className="card stack"><div className="sectionline"><h2>산출물별 제작 순서</h2><small>{p.phase}</small></div>
-      {!p.items.length&&<p>프로젝트 정보에서 산출물을 선택해 주세요.</p>}
-      {p.items.map((i,n)=><div key={n} className="studio-line">
-        <div className="sectionline"><h3>{n+1}. {i.name}</h3><small>{i.owner||"담당 협의"} · {i.due||"기한 협의"}</small></div>
-        <small>{i.tool}</small><p>{i.first}</p><small>완료 기준 · {i.check}</small>
-        {ask&&<div><button className="textbutton" onClick={()=>ask("지금 팀이 정한 목적과 근거로 "+i.name+" 초안을 만들어 줘. "+i.check+" 기준으로 검토하고, 모르는 결과는 표시해 줘. 외부에는 보내지 마.")}>대화에서 초안 만들기 ↗</button></div>}
-      </div>)}
-      {ready?<ProductionDownload key={(v.draft||v.plan).id} {...props}/>:<button className="primary" onClick={()=>go(v.intake.next?0:1)}>{v.intake.next?"과제 조건 이어서 입력":"계획 초안 만들러 가기"}</button>}
-    </section>
-  </div><div className="stack">
-    <section className="card stack"><h2>다가오는 업무</h2><small>{p.today} 한국시간 · {p.phase} 일정</small>
-      {p.late>0&&<p className="late">기한이 지난 업무 {p.late}건 · 범위와 새 기한을 협의하세요.</p>}
-      {p.next.map((t,i)=><div className="studio-line" key={i}><strong>{t.title}</strong><small>{t.owner} · {t.due} · {t.status||"제안"}</small></div>)}
-      {!p.next.length&&<p>{ready?"남은 업무가 없어요. 실제 제출 여부를 확인하세요.":"계획을 만들면 기한순으로 보여 드려요."}</p>}
-      <button onClick={()=>go(1)}>분담과 진행 상황 보기</button>
-    </section><Sharing {...props}/></div></div>;
+  const {v,view,go,ask}=props;
+  const [opened,setOpened]=useState(null);
+  if(view.videoDemo)return <section className="studio work-board"><ProductionDownload key={view.plan.id} {...props}/></section>;
+  return <section className="studio work-board">
+    <div className="board-bar"><h2>산출물별 제작 순서</h2>
+      {view.talk&&view.plan.slides.length>0&&<button className="quiet" onClick={()=>go("plan","talk")}><Presentation/>발표 구성</button>}
+    </div>
+    <div className="records">
+      <div className="row-labels task-grid" aria-hidden="true"><span>산출물</span><span>담당</span><span>기한</span><span/></div>
+      {view.items.map((i,n)=>{
+        const Icon=itemIcons[i.kind]||Paperclip;
+        return <div className="record" key={n}>
+          <button className="record-button task-grid" aria-expanded={opened===n} onClick={()=>setOpened(opened===n?null:n)}>
+            <span className="row-title"><Icon/>{i.name}{i.kind==="video"&&v.brief.video_seconds&&<small>{v.brief.video_seconds}초</small>}</span>
+            <Person v={v} name={i.owner}/><When date={i.due} today={v.production.today}/><ChevronRight className="chev" size={15}/>
+          </button>
+          {opened===n&&<div className="row-more">
+            <p><b>첫 작업</b>{i.first}</p><p><b>사용 도구</b>{i.tool}</p><p><b>완료 기준</b>{i.check}</p>
+            {ask&&<button className="textbutton" onClick={()=>ask("지금 팀이 정한 목적과 근거로 "+i.name+" 초안을 만들어 줘. "+i.check+" 기준으로 검토하고, 모르는 결과는 표시해 줘. 외부에는 보내지 마.")}>대화에서 초안 만들기</button>}
+          </div>}
+        </div>;
+      })}
+    </div>
+    <ProductionDownload key={view.plan.id} {...props}/>
+  </section>;
 }

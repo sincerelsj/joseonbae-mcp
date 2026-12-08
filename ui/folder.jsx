@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-async function readFile(call, path) {
+export async function readFile(call, path) {
   const parts = [];
   let offset = 0;
   do {
@@ -33,6 +33,30 @@ async function writeFolder(root, entries) {
     try { await stream.write(text); await stream.close(); }
     catch (error) { await stream.abort().catch(() => {}); throw error; }
   }
+}
+
+function VideoFiles({v,call}) {
+  const [category,change]=useState("웹툰 원화"),[location,set]=useState("");
+  const versions=v.video_example.files||{};
+  const entries=versions[category]||[];
+  return <section className="stack card">
+    <h2>제작 파일 관리</h2>
+    <form className="stack" onSubmit={async e=>{
+      e.preventDefault();
+      if(await call("record_video_file",{category,location:location.trim(),expected_revision:v.revision}))set("");
+    }}>
+      <div className="pair">
+        <label>종류<select value={category} onChange={e=>{change(e.target.value);set("");}}>
+          {Object.keys(versions).map(k=><option key={k}>{k}</option>)}</select></label>
+        <label>팀 폴더 안의 파일명 또는 공유 링크<input required maxLength={400} value={location} onChange={e=>set(e.target.value)} placeholder="웹툰/원화-v2.png"/></label>
+      </div>
+      <div className="actions"><button className="primary" disabled={!location.trim()||entries.at(-1)===location.trim()}>파일 위치 기록</button>
+        <small>원본은 그대로 두고 위치와 버전만 기록해요.</small></div>
+    </form>
+    {entries.length>0&&<div className="stack"><h3>{category} · {entries.length}개 버전</h3>
+      {[...entries].reverse().map((path,i)=><p key={i}><b>v{entries.length-i}{i===0?" · 최신":""}</b>　{/^https?:\/\//i.test(path)?<a href={path} rel="noopener noreferrer" target="_blank">{path}</a>:path}</p>)}
+    </div>}
+  </section>;
 }
 
 export function ProjectFolder({v, callProject, bridge}) {
@@ -76,8 +100,10 @@ export function ProjectFolder({v, callProject, bridge}) {
       }
     } finally { setBusy(false); }
   }
-  return <section className="card stack">
-    <h2>프로젝트 폴더</h2>
+  return <>
+    {v.video_example&&<VideoFiles v={v} call={callProject}/>}
+    <section className="card stack">
+    <h2>팀 자료 받기</h2>
     <p>현재 과제 조건, 참고 자료 본문, 분담안, 회의록, 일정과 제출 점검표를 한 폴더에 담습니다.</p>
     <label><input type="checkbox" checked={alarms} onChange={e => setAlarms(e.target.checked)}/> 캘린더 파일에 마감 전날 오전 9시(한국시간) 알림 포함</label>
     <div className="actions"><button className="primary" disabled={busy} onClick={() => run("zip")}>프로젝트 ZIP 받기</button>
@@ -94,5 +120,5 @@ export function ProjectFolder({v, callProject, bridge}) {
         {(v.calendar_enabled || v.connection_options?.calendar_on_confirmation) && <label><input type="checkbox" checked={!!v.connection_options?.calendar_on_confirmation}
           onChange={e => callProject("configure_connections", {calendar_on_confirmation: e.target.checked})}/> 확정한 회의를 Google Calendar에 등록</label>}
       </fieldset>}
-  </section>;
+  </section></>;
 }

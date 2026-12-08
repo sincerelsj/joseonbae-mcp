@@ -13,6 +13,7 @@
     "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "ics": "3.12.1",
+    "lucide-react": "1.88.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "zod": "^4.2.0"

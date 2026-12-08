@@ -14,5 +14,8 @@ with ZipFile(out / "joseonbae-personal.zip", "w") as archive:
     for name, path in (("시작하기.md", root / "builder/knowledge/personal.md"),
                        ("joseonbae-offline.html", out / "joseonbae-offline.html"),
                        ("joseonbae.mcpb", out / "joseonbae.mcpb")):
-        archive.writestr(ZipInfo(name), path.read_bytes(), compress_type=ZIP_DEFLATED)
+        data = path.read_bytes()
+        if name == "시작하기.md":
+            data = (root / "desktop/quickstart.md").read_bytes() + b"\n\n" + data
+        archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
 print(out / "joseonbae-personal.zip")

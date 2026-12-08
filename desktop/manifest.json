@@ -2,14 +2,14 @@
   "manifest_version": "0.3",
   "name": "joseonbae-personal",
   "display_name": "조선배 · 내 팀플",
-  "version": "1.0.0",
-  "description": "회의자료, 아이디어, 아티팩트와 예약 요청을 개인 Claude 대화에서 준비합니다.",
+  "version": "1.1.0",
+  "description": "팀원과 자료를 차례로 확인하고, 개인 Claude 채팅에서 아이디어·역할·일정과 Slack 기록 검토를 시작합니다.",
   "author": {"name": "전설의 조선배"},
   "server": {
     "type": "node",
     "entry_point": "server.cjs",
     "mcp_config": {"command": "node", "args": ["${__dirname}/server.cjs"]}
   },
-  "tools": [{"name": "open_joseonbae", "description": "개인용 조선배 작업 화면 열기"}],
+  "tools": [{"name": "open_joseonbae", "description": "팀플 시작, 4인 영상팀 예시와 개인 작업 화면 열기"}],
   "compatibility": {"platforms": ["win32", "darwin"]}
 }

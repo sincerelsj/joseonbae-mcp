@@ -1,0 +1,230 @@
+"""Replay Slack SDK envelopes against the real project store, with every network write stubbed."""
+import json
+import os
+from contextlib import closing
+from copy import deepcopy
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+from slack_sdk.socket_mode.request import SocketModeRequest
+
+from joseonbae import server as api, slack_bot, slack_room, slack_socket, store
+from joseonbae.workflow import Brief
+
+TEAM, CHANNEL, BOT = "T11111111", "C22222222", "U99999999"
+USERS = ["U10000001", "U10000002", "U10000003", "U10000004"]
+
+
+class SlackFlow(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"JOSEONBAE_DB": str(Path(folder) / "test.db"),
+            "JOSEONBAE_SLACK_SOCKET": "1", "SLACK_TEAM_ID": TEAM, "SLACK_CHANNEL_ID": CHANNEL,
+            "SLACK_BOT_TOKEN": "test-bot", "SLACK_APP_TOKEN": "test-app", "BMA_AGENT_RUN_URL": "",
+            "BMA_AGENT_API_KEY": "", "SLACK_TEAM_PROJECT": ""}))
+        self.client = MagicMock()
+        self.web = self.client.web_client
+        self.bot = slack_socket.Listener(api, TEAM, CHANNEL, BOT)
+        self.n = 0
+        self.actor = lambda i: slack_room.Identity(TEAM, CHANNEL, USERS[i])
+        self.enterContext(patch("joseonbae.workflow.planning_today", return_value=date(2030, 1, 1)))
+
+    def feed(self, kind, payload):
+        self.client.reset_mock()
+        self.n += 1
+        req = SocketModeRequest(type=kind, envelope_id=f"env-{self.n}", payload=payload)
+        self.bot(self.client, req)
+        self.assertEqual(self.client.mock_calls[0][0], "send_socket_mode_response")
+        self.assertEqual(self.client.send_socket_mode_response.call_args.args[0].envelope_id, req.envelope_id)
+        calls = self.web.method_calls
+        if not calls:
+            return None
+        self.assertEqual(len(calls), 1)
+        packet = calls[0].kwargs
+        if "view" in packet:
+            return packet["view"]
+        self.assertEqual(packet["channel"], CHANNEL)
+        self.assertNotIn("project_key", str(packet))
+        self.assertNotIn("test-bot", str(packet))
+        return packet
+
+    def mention(self, i, text, event_id=None):
+        return self.feed("events_api", {"team_id": TEAM, "event_id": event_id or f"ev{self.n}",
+            "event": {"type": "app_mention", "channel": CHANNEL, "user": USERS[i], "text": f"<@{BOT}> {text}"}})
+
+    def click(self, i, card, label):
+        button = next(btn for block in card["blocks"] for btn in block.get("elements", []) if btn["text"]["text"] == label)
+        return self.feed("interactive", {"type": "block_actions", "team": {"id": TEAM},
+            "channel": {"id": CHANNEL}, "user": {"id": USERS[i]}, "trigger_id": "trigger",
+            "actions": [{**button, "action_ts": str(self.n)}]})
+
+    def submit(self, i, view, **values):
+        entries = {b["block_id"]: {"entry": {
+            "selected_date" if b["element"]["type"] == "datepicker" else "value": values[b["block_id"]]}}
+            for b in view["blocks"]}
+        return self.feed("interactive", {"type": "view_submission", "team": {"id": TEAM},
+            "user": {"id": USERS[i]}, "view": dict(view, id="V" + str(self.n), state={"values": entries})})
+
+    def join(self, start, i, name):
+        return self.submit(i, self.click(i, start, "참여하기"), value=name)
+
+    def test_four_people_comic_to_video_in_one_channel(self):
+        start = self.mention(0, "시작 웹툰으로 시작하는 팀플 시연 영상")
+        for i, actor in enumerate(["하늘", "윤", "여름", "해솔"]):
+            joined = self.join(start, i, actor)
+            self.assertIn(actor, joined["text"])
+            role = ["기획", "웹툰 디자인", "영상 제작", "검수"][i]
+            ans = self.submit(i, self.click(i, joined, "내 역할"), strengths=role, preferred=role)
+            self.assertEqual(ans["user"], USERS[i])
+        self.assertIn("대표", self.click(1, start, "첫 질문")["text"])
+        question = self.submit(0, self.click(0, start, "첫 질문"), value="웹툰 첫 장면은?")
+        old = self.click(0, question, "내 의견 남기기")
+        for i, answer in enumerate(["업무 쏠림", "최종본 혼선", "연락 두절", "업무 쏠림"]):
+            res = self.submit(i, self.click(i, question, "내 의견 남기기"), value=answer)
+            self.assertEqual(res["user"], USERS[i])
+        ideas = self.click(0, question, "의견 모으기")
+        self.assertIn("의견 4개", ideas["text"])
+        self.assertIn("이미", self.submit(0, old, value="늦은 답")["text"])
+        poll = self.click(0, ideas, "투표 열기 · 24시간")
+        self.assertIn("한국 시간", poll["text"])
+        self.click(0, poll, "2번")
+        for i in range(3):
+            res = self.click(i, poll, "1번")
+            self.assertEqual(res["user"], USERS[i])
+        self.assertIn("전원", self.click(0, poll, "결과 확정")["text"])
+        self.click(3, poll, "3번")
+        final = self.click(0, poll, "결과 확정")
+        self.assertIn("업무 쏠림", final["text"])
+        self.assertIn("이미", self.click(1, poll, "2번")["text"])
+        brief = self.click(0, final, "목표와 기간")
+        updated = self.submit(0, brief, purpose="팀플 문제를 웹툰으로 그리고 영상으로 보여 주기",
+                              deliverables="웹툰, 시연 영상", submission_format="5분 이내 영상 링크",
+                              start_date="2030-01-01", due_date="2030-01-07")
+        draft = self.click(0, updated, "분담 초안")
+        self.assertIn("분담 초안", draft["text"])
+        self.assertIn("수락", self.click(0, draft, "분담 확정")["text"])
+        for i in range(4):
+            self.click(i, draft, "내 분담 수락")
+        self.assertIn("대표", self.click(1, draft, "분담 확정")["text"])
+        plan = self.click(0, draft, "분담 확정")
+        self.assertIn("확정된 팀 일정", plan["text"])
+        self.assertNotIn("코딩", plan["text"])
+        mine = self.click(0, plan, "내 할 일")
+        label = mine["blocks"][1]["elements"][0]["text"]["text"]
+        self.assertIn("변경 가능한", self.click(1, mine, label)["text"])
+        working = self.click(0, mine, label)
+        self.assertIn("진행 중", working["text"])
+        done = self.click(0, working, label.replace("시작", "완료"))
+        self.assertIn("완료", done["text"])
+        self.assertIn("이미 처리", self.click(0, mine, label)["text"])
+        with closing(store.db()) as con:
+            data = json.loads(con.execute("SELECT state FROM projects").fetchone()[0])
+            self.assertEqual(len(data["polls"][0]["votes"]), 4)
+            self.assertEqual(len(data["preferences"]), 4)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM credentials").fetchone()[0], 0)
+
+    def test_adjustment_requires_latest_consent_and_rejects_old_buttons(self):
+        start = self.mention(0, "시작 단편 영상")
+        self.join(start, 0, "하늘")
+        self.join(start, 1, "윤")
+        brief = self.click(0, start, "목표와 기간")
+        ready = self.submit(0, brief, purpose="시연", deliverables="영상", submission_format="영상 링크",
+                            start_date="2030-01-01", due_date="2030-01-07")
+        draft = self.click(0, ready, "분담 초안")
+        self.submit(0, self.click(0, draft, "조정 요청"), value="첫 업무 변경")
+        self.assertIn("수락", self.click(0, draft, "분담 확정")["text"])
+        self.assertIn("대표", self.click(1, draft, "담당 변경")["text"])
+        newer = self.submit(0, self.click(0, draft, "담당 변경"), task="1", owner="윤")
+        self.assertIn("1. 01-02  윤", newer["text"])
+        self.assertIn("최신", self.click(1, draft, "내 분담 수락")["text"])
+        self.assertIn("최신", self.click(0, draft, "분담 확정")["text"])
+
+    def test_builder_link_expires_and_cannot_move_to_another_channel(self):
+        owner = store.create(Brief(title="단편"))
+        with patch.object(api.slack_runtime, "connected", return_value=True):
+            link = api.prepare_slack_link(owner)["link_code"]
+        with self.assertRaises(ValueError):
+            slack_room.Identity(TEAM, "C20000000", USERS[0]).start(code=link)
+        with patch("joseonbae.slack_room.time.time", return_value=9999999999), self.assertRaises(ValueError):
+            self.actor(0).start(code=link)
+        self.assertIsNone(self.actor(0).lookup())
+
+    def test_no_private_traffic_no_replays(self):
+        msg = self.mention(0, "시작 영상", "ev0")
+        self.assertIsNone(self.mention(0, "시작 영상", "ev0"))
+        self.join(msg, 0, "윤")
+        self.assertIn("입력 확인", self.join(msg, 1, "윤")["text"])
+        self.assertIn("먼저", self.mention(1, "왜 늦었지?")["text"])
+        base = {"team_id": TEAM, "event_id": "evX", "event": {"type": "app_mention", "user": USERS[0],
+                "text": f"<@{BOT}> 현황", "channel": CHANNEL}}
+        for field, val in (("channel", "C22222223"), ("user", BOT), ("team", "T22222222"),
+                           ("bot_id", "B99999999"), ("type", "message"), ("text", "그냥 대화")):
+            payload = deepcopy(base)
+            payload["event"][field] = val
+            self.assertIsNone(self.feed("events_api", payload))
+        self.assertIsNone(self.feed("events_api", dict(base, is_ext_shared_channel=True)))
+        self.assertIsNone(self.feed("events_api", dict(base, team_id="T22222222")))
+        self.assertIn("ChatGPT", self.mention(0, "개인 AI")["text"])
+        self.assertIn("연결을 준비", self.mention(0, "뭘 해야 할까?")["text"])
+        self.assertIn("북마크", self.mention(0, "자료 <https://example.org/brief|안내>")["text"])
+        self.assertNotIn("<!", self.mention(0, "질문 <!channel> @everyone")["text"])
+
+    def test_builder_handoff_uses_single_use_code_and_real_member_invite(self):
+        owner = store.create(Brief(title="영상", members=[{"name": "윤"}]))
+        with patch.object(api.slack_runtime, "connected", return_value=True):
+            link = api.prepare_slack_link(owner)["link_code"]
+        invite = api.issue_invite(owner, "윤")["invite_code"]
+        form = self.click(0, self.mention(0, "연결"), "연결 코드 입력")
+        linked = self.submit(0, form, value=link)
+        self.assertNotIn(link, str(linked))
+        self.assertIn("초대 코드", self.join(linked, 1, "윤")["text"])
+        self.assertIn("윤 님", self.join(linked, 1, invite)["text"])
+        with self.assertRaises(ValueError):
+            store.redeem(invite)
+        self.assertIn("덮어쓸", self.submit(0, form, value=link)["text"])
+        q = self.mention(0, "질문 어떤 장면?")
+        self.submit(1, self.click(1, q, "내 의견 남기기"), value="늦은 피드백")
+        self.assertEqual(store.view(owner)["team_question"]["answers"], {"윤": "늦은 피드백"})
+        self.assertIn("1명 응답", self.mention(1, "현황")["text"])
+
+    def test_one_consultation_only_calls_builder_and_does_not_post_publicly(self):
+        start = self.mention(0, "시작 영상")
+        self.join(start, 0, "하늘")
+        url = "https://example.org/agent/v1/run"
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": url, "BMA_AGENT_API_KEY": "test-key"}), \
+             patch.object(slack_bot.httpx, "post") as post:
+            post.return_value.json.return_value = {"outputs": [{"outputs": [{"results": {
+                "message": {"text": "첫 장면부터 고를까요?"}}}]}]}
+            answer = self.mention(0, "회의를 어떻게 시작할까?")
+            self.assertIn("첫 장면", answer["text"])
+            self.assertEqual(answer["user"], USERS[0])
+            post.assert_called_once()
+            self.assertEqual(post.call_args.args[0], url)
+            self.assertEqual(post.call_args.kwargs["headers"], {"x-api-key": "test-key"})
+            for value in [USERS[0], TEAM, CHANNEL, "하늘", "test-key", "project_key"]:
+                self.assertNotIn(value, str(post.call_args.kwargs["json"]))
+            self.assertFalse(post.call_args.kwargs["follow_redirects"])
+            post.return_value.json.return_value = {"outputs": [{"outputs": [{"results": {
+                "message": {"text": "project_key=secret"}}}]}]}
+            self.assertNotIn("secret", self.mention(0, "다른 방법은?")["text"])
+
+    def test_socket_transport_and_manifest(self):
+        manifest = json.loads((Path(__file__).parents[1] / "builder/slack-manifest.json").read_text(encoding="utf8"))
+        self.assertEqual(set(manifest["oauth_config"]["scopes"]["bot"]), {"app_mentions:read", "chat:write"})
+        self.assertEqual(manifest["settings"]["event_subscriptions"]["bot_events"], ["app_mention"])
+        self.assertTrue(manifest["settings"]["socket_mode_enabled"])
+        self.assertTrue(manifest["settings"]["interactivity"]["is_enabled"])
+        self.assertTrue(slack_room.enabled())
+        with patch.dict(os.environ, {"SLACK_APP_TOKEN": ""}):
+            self.assertFalse(slack_room.enabled())
+        runtime = slack_socket.Runtime(api)
+        with patch.object(slack_socket, "WebClient") as web, patch.object(slack_socket, "SocketModeClient") as socket:
+            web.return_value.auth_test.return_value = {"team_id": TEAM, "user_id": BOT}
+            socket.return_value.connect.side_effect = runtime.stop.set
+            runtime.serve()
+            socket.return_value.connect.assert_called_once()
+            socket.return_value.close.assert_called_once()
+            socket.return_value.socket_mode_request_listeners.append.assert_called_once()

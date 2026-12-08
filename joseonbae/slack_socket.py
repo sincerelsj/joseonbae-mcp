@@ -1,0 +1,214 @@
+"""One outbound Socket Mode connection in the Builder-hosted MCP process."""
+from contextlib import asynccontextmanager
+import html
+import json
+import logging
+import os
+import re
+from threading import Event, Thread
+
+from pydantic import ValidationError
+from slack_sdk import WebClient
+from slack_sdk.socket_mode import SocketModeClient
+from slack_sdk.socket_mode.response import SocketModeResponse
+
+from . import slack_cards as cards, slack_bot as bot, slack_room, store
+
+LOG = logging.getLogger(__name__)
+COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "ask", "목표": "brief",
+            "일정": "brief", "계획": "draft", "자료": "source", "내 할 일": "tasks", "내일정": "tasks"}
+
+
+def decode(req, team, channel, bot_id):
+    """Accept only signed-in Slack members of the configured, non-shared channel."""
+    body = req.payload
+    if req.type == "events_api":
+        ev = body.get("event") or {}
+        if (ev.get("type") != "app_mention" or ev.get("bot_id") or ev.get("subtype")
+                or body.get("is_ext_shared_channel") or body.get("team_id") != team
+                or ev.get("team", team) != team or ev.get("channel") != channel
+                or not body.get("event_id")):
+            return
+        text = ev.get("text", "")
+        mention = f"<@{bot_id}>"
+        if mention not in text:
+            return
+        user = ev.get("user")
+        command = html.unescape(text.replace(mention, "", 1)).strip()
+        message_id = body["event_id"]
+        data = ("mention", [], {"value": command})
+    elif req.type == "interactive":
+        actor = body.get("user") or {}
+        user = actor.get("id")
+        if (body.get("team") or {}).get("id") != team or actor.get("team_id", team) != team:
+            return
+        if body["type"] == "block_actions":
+            if (body.get("channel") or {}).get("id") != channel:
+                return
+            item = body["actions"][0]
+            match = re.fullmatch(r"jb_([a-z]+)_\d+", item["action_id"])
+            if not match:
+                return
+            data = (match[1], json.loads(item["value"]), None)
+            message_id = f"{user}:{item['action_ts']}:{item['action_id']}"
+        elif body["type"] == "view_submission":
+            view = body["view"]
+            if not view.get("callback_id", "").startswith("jb_"):
+                return
+            target, *args = json.loads(view["private_metadata"])
+            if target != channel:
+                return
+            values = {name: (field["entry"].get("value") or field["entry"].get("selected_date") or "").strip()
+                      for name, field in view["state"]["values"].items()}
+            data = (view["callback_id"][3:], args, values)
+            message_id = view["id"] + ":" + user
+        else:
+            return
+    else:
+        return
+    if user and user != bot_id and re.fullmatch(r"[UW][A-Z0-9]{8,15}", user):
+        return slack_room.Identity(team, channel, user), f"{team}:{channel}:{message_id}", data
+
+
+class Listener:
+    def __init__(self, api, team, channel, bot_id):
+        self.api, self.team, self.channel, self.bot_id = api, team, channel, bot_id
+
+    def __call__(self, client, req):
+        # Slack expects an ACK within 3 seconds, before DB, Agent or Web API work.
+        client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
+        try:
+            incoming = decode(req, self.team, self.channel, self.bot_id)
+            if not incoming:
+                return
+            who, message_id, data = incoming
+            if not slack_room.first_delivery(message_id):
+                return
+            try:
+                response = self.respond(client.web_client, who, req.payload.get("trigger_id"), *data)
+            except ValidationError:
+                response = (cards.card("입력 확인", "중복되는 이름, 분량과 날짜를 확인하고 다시 입력해 주세요."), True)
+            except ValueError as exc:
+                response = (cards.card("확인할 내용", str(exc)), True)
+            if not response:
+                return
+            content, private = response
+            if private:
+                client.web_client.chat_postEphemeral(channel=who.channel, user=who.user, parse="none", **content)
+            else:
+                client.web_client.chat_postMessage(channel=who.channel, mrkdwn=False, parse="none",
+                                                   unfurl_links=False, unfurl_media=False, **content)
+        except Exception as exc:
+            # Never log user payloads, token-bearing response URLs or retry uncertain writes.
+            LOG.warning("Slack event could not be completed (%s)", type(exc).__name__)
+
+    def respond(self, web, who, trigger, op, args, values):
+        room = who.lookup()
+        if op == "mention":
+            cmd = values["value"]
+            word, _, rest = cmd.partition(" ")
+            rest = rest.strip()
+            if cmd in ("개인 AI", "내 AI", "Claude", "ChatGPT"):
+                return cards.card("개인 AI로 이어가기", bot.PERSONAL), True
+            if cmd == "알림":
+                return cards.card("내 알림 설정", "팀 일정 메시지에서 더보기 → 나중에 알림을 선택하고 시각을 정하세요. "
+                                  "메뉴가 없으면 기기 캘린더를 사용하세요. 지금 등록된 알림은 없어요."), True
+            if not cmd or cmd in ("도움", "도움말"):
+                return cards.card("조선배 사용법", bot.HELP), True
+            if word == "시작":
+                if len(rest) > 120:
+                    raise ValueError("프로젝트 이름만 120자 안으로 적어 주세요.")
+                pid = who.start(rest)
+                return cards.welcome(pid, bool(who.lookup()["invite_only"])), False
+            if word == "연결":
+                if rest:
+                    raise ValueError("채널에 적힌 코드는 사용하지 마세요. 새 코드를 받고 ‘연결’만 입력하세요.")
+                if room:
+                    raise ValueError("이미 연결된 팀이 있어요.")
+                return cards.card("빌더 프로젝트 이어가기", "대표만 눌러 주세요. 연결 후 이 채널에서 팀의 질문과 일정, "
+                                  "역할이 보일 수 있어요.", [("연결 코드 입력", "link")]), True
+            if not room:
+                return cards.card("팀을 먼저 열어 주세요", bot.HELP), True
+            pid = room["project"]
+            op = COMMANDS.get(cmd, COMMANDS.get(word, "consult") if word in ("질문", "자료") else "consult")
+            args = [pid]
+            if op == "consult":
+                values = {"value": cmd}
+            elif op == "source" or (op == "ask" and rest):
+                values = {"value": rest}
+            elif op in bot.FORM_ACTIONS:
+                label = {"join": "참여하기", "ask": "질문 열기", "prefs": "내 역할", "brief": "목표와 기간"}[op]
+                return cards.card(label, "아래 버튼을 누르면 입력창이 열려요.", [(label, op, pid)]), True
+            else:
+                values = None
+        if op == "link" and values is not None:
+            return cards.welcome(who.start(code=values["value"]), True), False
+        if op in bot.FORM_ACTIONS and values is None:
+            initial = None
+            if op != "link":
+                if not room or not args or args[0] != room["project"]:
+                    raise ValueError("현재 채널의 최신 버튼을 이용하세요.")
+                if op == "join" and room["invite_only"]:
+                    op = "invite"
+                if op in bot.OWNER_ACTIONS and room["creator"] != who.user:
+                    raise ValueError("대표만 열 수 있어요.")
+                if op == "brief":
+                    with who.access(args[0], owner=True) as key:
+                        v = store.view(key)
+                        args = [args[0], v["brief_version"]]
+                        initial = v["brief"]
+            web.views_open(trigger_id=trigger, view=cards.modal(op, who.channel, args, initial))
+            return
+        if not room:
+            raise ValueError("팀을 먼저 열어 주세요.")
+        return bot.action(self.api, who, room, op, args, values)
+
+
+class Runtime:
+    def __init__(self, api):
+        self.api = api
+        self.client = None
+        self.stop = Event()
+
+    def connected(self):
+        return bool(self.client and self.client.is_connected())
+
+    def serve(self):
+        # The SDK handles reconnects once a socket is established. Retry initial failures separately.
+        while not self.stop.is_set():
+            try:
+                web = WebClient(token=os.environ["SLACK_BOT_TOKEN"], timeout=6, retry_handlers=[])
+                info = web.auth_test()
+                team = info["team_id"]
+                if team != os.environ["SLACK_TEAM_ID"]:
+                    LOG.error("Slack workspace mismatch. Socket Mode disabled.")
+                    return
+                self.client = SocketModeClient(app_token=os.environ["SLACK_APP_TOKEN"], web_client=web)
+                listener = Listener(self.api, team, os.environ["SLACK_CHANNEL_ID"], info["user_id"])
+                self.client.socket_mode_request_listeners.append(listener)
+                self.client.connect()
+                self.stop.wait()
+            except Exception as exc:
+                LOG.warning("Slack initial connection failed (%s)", type(exc).__name__)
+            finally:
+                if self.client:
+                    self.client.close()
+                    self.client = None
+            self.stop.wait(30)
+
+    def lifespan(self, upstream):
+        @asynccontextmanager
+        async def wrapped(app):
+            async with upstream(app) as state:
+                worker = None
+                if slack_room.enabled():
+                    self.stop.clear()
+                    worker = Thread(target=self.serve, name="joseonbae-slack", daemon=True)
+                    worker.start()
+                try:
+                    yield state
+                finally:
+                    if worker:
+                        self.stop.set()
+                        worker.join(timeout=2)
+        return wrapped

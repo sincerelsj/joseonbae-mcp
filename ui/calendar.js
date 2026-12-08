@@ -8,6 +8,15 @@ function serialize(events) {
 
 function day(value) { return value.slice(0,10).split("-").map(Number); }
 
+
+export function pollCalendar(v,poll) {
+  const start=Date.parse(poll.closes_at);
+  if(!Number.isFinite(start)||start<=Date.now()+600000)throw Error("마감까지 10분 이하로 남아 이 알림을 추가할 수 없어요.");
+  return serialize([{uid:v.project_id+"-poll-"+poll.id+"@joseonbae",title:"투표 마감 · "+poll.title,
+    start,end:start+60000,startOutputType:"utc",endOutputType:"utc",productId:"조선배",
+    alarms:[{action:"display",description:"팀 투표 마감 10분 전",trigger:{minutes:10,before:true}}]}]);
+}
+
 export function meetingCalendar(v,slot) {
   return serialize([{uid:v.project_id+"-"+Date.parse(slot.start)+"@joseonbae",
     title:(v.brief.title||"팀플")+" 회의", start:Date.parse(slot.start),end:Date.parse(slot.end),

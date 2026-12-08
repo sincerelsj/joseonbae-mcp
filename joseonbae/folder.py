@@ -10,6 +10,7 @@ from icalendar import Alarm, Calendar, Event
 from mcp import types
 
 from .workflow import KST, checklist, presentation, stable_id
+from . import video_example
 
 
 STARTER = Path(__file__).resolve().parents[1] / "조선배-시작폴더"
@@ -43,6 +44,18 @@ def confirmed_meetings(state):
 
 def deadlines(state):
     plan = state.get("plan")
+    demo = video_example.active(state)
+    if demo and (state.get("draft") or plan):
+        chosen = state.get("draft") or plan
+        rows = []
+        for i, due in enumerate(demo["days"]):
+            jobs = [t for t in chosen["tasks"] if t["due"] == due]
+            title = " · ".join(t["title"] for t in jobs) or "여유 시간"
+            when = demo["time"] if i == 6 else "18:00"
+            phase = "가상 팀 초안" if state.get("draft") else "가상 팀"
+            rows.append((f"video-day-{i}", due, f"[{phase}] {when} {title}",
+                         "\n".join(t["owner"] + " · " + t["output"] for t in jobs)))
+        return rows
     current = plan and plan.get("inputs_id") == stable_id([state["brief"], state["topic"]])
     rows = []
     if state["brief"].get("due_date"):
@@ -78,8 +91,13 @@ def calendar_text(state, project_id, rows, meetings, alarms):
     for key, due, title, detail in rows:
         day = date.fromisoformat(due)
         before = day - timedelta(days=1)
-        add(f"{project_id}-{key}", day, day + timedelta(days=1), title, detail,
-            datetime.combine(before, time(9), KST))
+        alarm = datetime.combine(before, time(9), KST)
+        if key.startswith("video-day-"):
+            clock = time.fromisoformat(state["video_example"]["time"]) if key == "video-day-6" else time(18)
+            at = datetime.combine(day, clock, KST)
+            add(f"{project_id}-{key}", at, at + timedelta(minutes=15), title, detail, alarm)
+        else:
+            add(f"{project_id}-{key}", day, day + timedelta(days=1), title, detail, alarm)
     for item in meetings:
         start = datetime.fromisoformat(item["start"]).astimezone(timezone.utc)
         end = datetime.fromisoformat(item["end"]).astimezone(timezone.utc)
@@ -138,6 +156,9 @@ def project_files(state, project_id, alarms=False):
     if not state["minutes"]:
         minutes.append("일시 · 참석자 · 안건\n\n결정한 것\n\n미결 사항\n\n후속 업무 · 담당 · 기한")
     files["03-회의/회의록.md"] = "\n\n".join(minutes) + "\n"
+    if state.get("review_outline"):
+        from .team_check import review_text
+        files["03-회의/초안검토.md"] = review_text(state)
 
     rows = deadlines(state)
     meetings = confirmed_meetings(state)
@@ -174,6 +195,11 @@ def project_files(state, project_id, alarms=False):
     from .production import current, production_files
     if current(state):
         files.update({"07-제작/" + path: body for path, body in production_files(state).items()})
+    demo = video_example.active(state)
+    if demo:
+        files["07-제작/파일목록.md"] = "\n\n".join(["# 영상팀 파일 위치와 버전", "원본 파일은 팀이 지정한 위치에 따로 보관합니다.",
+            *(f"## {kind}\n" + bullets((f"v{i} · {path}" for i,path in enumerate(demo.get("files",{}).get(kind,[]),1)),
+                                       "아직 위치를 기록하지 않았어요.") for kind in video_example.ASSETS)]) + "\n"
     return files
 
 

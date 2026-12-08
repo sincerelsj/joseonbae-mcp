@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import sys
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import Annotated, Literal, get_args
@@ -16,12 +17,13 @@ from pydantic import Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
-from . import notion, slack, store, workspace
+from . import notion, slack, store, workspace, video_example, team_check
+from . import slack_room, slack_socket
 from .production import Scene, production_files
 from .references import preview_reference, public_link, reference
 from .workflow import (KST, Brief, Long, Name, RolePreferences, Short, Slide, Task, Window, approve,
                        assignment_members, build_plan, meeting_options, merge_brief, names, preference_conflicts,
-                       save_draft, stable_id)
+                       refresh_decision, save_draft, stable_id)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,10 +77,34 @@ def result(key, notice="", *, show_notice=False):
         lines.extend(f"{i['name']} · {i['tool']} · {i['check']}" for i in production["items"])
     if v["references"]:
         lines.append("자료: " + ", ".join(ref["name"] + " (" + ref["id"] + ")" for ref in v["references"]))
+    if item := v.get("team_question"):
+        lines.append("팀 질문 · " + item["question"] + (" (마감)" if item["closed"] else " (진행 중)"))
+        if item["context"]:
+            lines.append("팀이 제공한 참고 자료 · " + item["context"])
+        lines.extend(f"팀원 답변 · {who} — {reply}" for who, reply in item["answers"].items())
     if v["ideas"]:
         lines.append("아이디어: " + " / ".join(v["ideas"]))
     if v["topic"]:
         lines.append("합의한 주제: " + v["topic"])
+    stats = v["team_check"]
+    if b.get("leader"):
+        lines.append("수락한 조장 · " + b["leader"])
+    for field, label in (("topic_seconds", "첫 주제 확정"), ("start_seconds", "첫 업무 진행 중 기록")):
+        if stats[field] is not None:
+            lines.append(f"과제 등록부터 {label}까지 {stats[field]}초")
+    if stats["checkpoints"]:
+        cp = stats["checkpoints"]
+        lines.append(f"{cp['basis']} {cp['target']} 기준 제안 · 초안 {cp['draft']} · 중간 검토 {cp['review']}")
+    if stats["outline"]:
+        lines.append("공통 질문 · " + stats["outline"]["question"] + " / 목차 · " + " → ".join(stats["outline"]["sections"]))
+        lines.append(f"중간 수정 {stats['mid_fixed']}건 · 최종 최초 발견 {stats['final_new']}건")
+        for item in stats["checks"][-3:]:
+            lines.append(f"검토 {item['id']} · {item['section']} · {item['status']} · {item['issue']} · {item.get('revision','')}")
+    pref = stats["preferred"]
+    if pref["answered"]:
+        lines.append(f"희망 업무를 맡았다고 직접 답한 인원 {pref['yes']}/{pref['answered']}명 · 전체 {pref['team']}명")
+    for name, entry in stats["changes"].items():
+        lines.append(f"조정 요청 · {name} · {entry['note']} · {entry['outcome']}")
     for poll in v["polls"][-3:]:
         due = poll.get("closes_at") or "미지정"
         state = "마감" if poll["closed"] else "시한 종료" if poll["expired"] else "진행 중"
@@ -166,7 +192,8 @@ def set_role_preferences(project_key: str, preferences: RolePreferences) -> type
 
 @tool()
 def review_assignment(project_key: str, draft_id: str, decision: Literal["수락", "조정 요청"],
-                      note: Short = "") -> types.CallToolResult:
+                      note: Short = "", preference_met: bool | None = None,
+                      change_reflected: bool | None = None) -> types.CallToolResult:
     """팀원이 현재 분담 버전에 자신의 수락이나 조정 요청을 남깁니다. 메모는 팀에 공유됩니다."""
     with store.room(project_key, write=True) as r:
         r.member()
@@ -175,7 +202,19 @@ def review_assignment(project_key: str, draft_id: str, decision: Literal["수락
             raise ValueError("본인 업무가 관련된 최신 초안을 확인해 주세요.")
         if decision == "조정 요청" and not note.strip():
             raise ValueError("조정하고 싶은 업무나 시간을 알려 주세요.")
-        draft.setdefault("reviews", {})[r.actor] = {"decision": decision, "note": note.strip()}
+        responses = r.state.setdefault("change_requests", {})
+        previous = responses.get(r.actor)
+        if decision == "조정 요청":
+            responses[r.actor] = dict(note=note.strip(), requested_on=draft_id, outcome="본인 확인 대기")
+        elif previous and not previous.get("answered_on"):
+            if change_reflected and previous["requested_on"] == draft_id:
+                raise ValueError("분담안이 변경되지 않았어요. 수정안에서 반영 여부를 확인해 주세요.")
+            outcome = "반영" if change_reflected else "미반영" if change_reflected is False else "반영 여부 미응답"
+            previous.update(answered_on=draft_id, outcome=outcome)
+        vote = {"decision": decision, "note": note.strip()}
+        if decision == "수락" and preference_met is not None:
+            vote["preference_met"] = preference_met
+        draft.setdefault("reviews", {})[r.actor] = vote
     return result(project_key, "현재 분담안에 본인 의견을 기록했습니다.")
 
 
@@ -185,10 +224,65 @@ def create_project(initial: Brief | None = None) -> types.CallToolResult:
     return result(store.create(initial))
 
 
+@tool(external=True)
+async def start_video_example(url: str = "", pdf_base64: str = "", filename: Short = "요강.pdf",
+                              guided: bool = False) -> types.CallToolResult:
+    """비 마이 에이전트 영상 제작 체험. 공식 요강 URL 또는 PDF 하나로 독립된 가상 4인 팀을 만듭니다.
+    guided가 참이면 기존 표·응답 없이 팀방에서 시작합니다. 실제 승인, 예약, 전송, 제출은 하지 않습니다."""
+    refs, facts, label = await video_example.source(url, pdf_base64, filename)
+    brief, tasks, meta = video_example.build_example(facts, label)
+    key = store.create(brief)
+    with store.room(key, write=True) as room:
+        video_example.seed(room.state, refs, tasks, meta, guided=guided)
+    return result(key, f"가상 4인 영상팀 · {label} · 시나리오 → 웹툰 6컷 → 실제 사용 화면과 영상 편집. 팀의 제안 일정은 7일입니다.")
+
+
 @tool(read=True)
 def get_project(project_key: str) -> types.CallToolResult:
     """기존 팀의 최신 정보를 조회하고 화면을 엽니다. 새 대화에서도 같은 접근 키를 씁니다."""
     return result(project_key)
+
+
+@tool()
+def open_example_member(project_key: str, member: Name) -> types.CallToolResult:
+    """가상 4인 영상팀의 대표만 시연용 팀원 화면으로 전환합니다. 실제 팀에는 사용할 수 없습니다."""
+    with store.room(project_key, write=True) as r:
+        r.owner()
+        if (not video_example.active(r.state) or member not in names(r.state)
+                or member not in {n for n, _, _ in video_example.MEMBERS}):
+            raise ValueError("가상 영상팀의 예시 인물만 선택해 주세요.")
+        key = store.new_key(r.con, r.pid, "member", member)
+    return result(key, "가상 팀원 체험입니다. 실제 참여자의 의견으로 집계하지 마세요.")
+
+
+@tool()
+def set_review_outline(project_key: str, question: Short, sections: Annotated[list[Name], Field(min_length=1, max_length=12)],
+                       expected_revision: int) -> types.CallToolResult:
+    """대표가 팀이 합의한 공통 질문과 목차를 기록합니다. 이전 검토의 당시 질문은 유지됩니다."""
+    with store.room(project_key, write=True, expected=expected_revision) as r:
+        r.owner()
+        team_check.set_outline(r.state, question, sections)
+    return result(project_key, "공통 질문과 목차를 저장했습니다.")
+
+
+@tool()
+def record_draft_check(project_key: str, stage: Literal["중간", "최종"], section: Name, evidence: Short,
+                       conclusion: Short, issue: Short, expected_revision: int) -> types.CallToolResult:
+    """자료명·원문을 대조하고 팀이 확인한 불일치만 기록합니다. 같은 근거와 결론을 중복 집계하지 않습니다."""
+    with store.room(project_key, write=True, expected=expected_revision) as r:
+        r.owner()
+        notice = team_check.add_check(r.state, stage, section, evidence, conclusion, issue)
+    return result(project_key, notice, show_notice=True)
+
+
+@tool()
+def resolve_draft_check(project_key: str, check_id: str, stage: Literal["중간", "최종"], revision: Short,
+                        expected_revision: int) -> types.CallToolResult:
+    """팀 대표가 작성자에게 확인한 수정 내용과 사유를 원문을 유지하며 기록합니다."""
+    with store.room(project_key, write=True, expected=expected_revision) as r:
+        r.owner()
+        team_check.resolve(r.state, check_id, stage, revision)
+    return result(project_key, "수정 근거를 기록했습니다.")
 
 
 @tool(read=True, widget=False)
@@ -220,6 +314,22 @@ def export_production(project_key: str, expected_revision: int,
     with store.room(project_key, expected=expected_revision) as r:
         files = production_files(r.state, scenes, include_deck=True)
         return archive_result(f"조선배-제작-{r.pid}-r{r.revision}", files, r.revision)
+
+
+@tool(read=True, widget=False)
+def slack_team_status() -> dict:
+    """빌더의 Slack 팀방 연결 상태를 확인합니다. 메시지·계정·토큰은 조회하지 않습니다."""
+    return {"configured": slack_room.enabled(), "connected": slack_runtime.connected(),
+            "agent_configured": bool(os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY")),
+            "personal": "개인 Claude 또는 ChatGPT에서 Slack을 연결하거나 팀이 공유한 요약만 붙여넣으세요."}
+
+
+@tool(widget=False)
+def prepare_slack_link(project_key: str) -> dict:
+    """대표가 지정 채널에 팀 정보를 공개하기로 동의한 경우에만 10분짜리 개인 연결 코드를 만듭니다. 채널에 전송하지 마세요."""
+    if not slack_runtime.connected():
+        raise ValueError("빌더에서 Slack 연결을 먼저 확인해 주세요. 기존 팀은 여기서 계속 사용할 수 있어요.")
+    return slack_room.prepare_link(project_key)
 
 
 @tool(widget=False)
@@ -347,6 +457,56 @@ def join_project(invite_code: str) -> types.CallToolResult:
 
 
 @tool()
+def open_team_question(project_key: str, question: Short, expected_revision: int,
+                       kind: Literal["아이디어", "진행", "자료", "검토", "회의"] = "아이디어",
+                       context: Long = "") -> types.CallToolResult:
+    """대표가 한 번에 한 가지 질문을 엽니다. 참고 메모와 답변은 모든 팀원이 봅니다."""
+    with store.room(project_key, write=True, expected=expected_revision) as r:
+        r.owner()
+        if not names(r.state) or not question.strip():
+            raise ValueError("팀원과 질문을 먼저 확인해 주세요.")
+        previous = r.state.get("team_question")
+        if previous and not previous.get("closed"):
+            raise ValueError("진행 중인 질문을 먼저 마쳐 주세요.")
+        if previous:
+            r.state.setdefault("question_history", []).append(previous)
+        r.state["team_question"] = {"id": uuid4().hex[:16], "kind": kind,
+                                    "question": question.strip(), "context": context.strip(),
+                                    "answers": {}, "closed": False}
+    return result(project_key)
+
+
+@tool()
+def answer_team_question(project_key: str, question_id: Name, answer: Short) -> types.CallToolResult:
+    """참여한 당사자의 한 줄 답변을 팀에 공유합니다. 마감 전까지 본인의 답만 수정합니다."""
+    with store.room(project_key, write=True) as r:
+        r.member()
+        item = r.state.get("team_question")
+        if not item or item["id"] != question_id or item["closed"]:
+            raise ValueError("이미 마친 질문입니다. 최신 질문을 확인해 주세요.")
+        if not answer.strip() or len(answer) > (60 if item["kind"] == "아이디어" else 400):
+            raise ValueError("아이디어는 60자, 다른 답변은 400자 안에서 한 줄로 적어 주세요.")
+        item["answers"][r.actor] = answer.strip()
+    return result(project_key)
+
+
+@tool()
+def close_team_question(project_key: str, question_id: Name, expected_revision: int) -> types.CallToolResult:
+    """대표가 확인한 최신 답변으로 질문을 마칩니다. 아이디어는 후보에만 보태고 투표나 합의로 간주하지 않습니다."""
+    with store.room(project_key, write=True, expected=expected_revision) as r:
+        r.owner()
+        item = r.state.get("team_question")
+        if not item or item["id"] != question_id or item["closed"]:
+            raise ValueError("현재 진행 중인 질문을 선택해 주세요.")
+        item["closed"] = True
+        if item["kind"] == "아이디어":
+            for suggestion in item["answers"].values():
+                if suggestion not in r.state["ideas"]:
+                    r.state["ideas"].append(suggestion)
+    return result(project_key)
+
+
+@tool()
 def add_idea(project_key: str, idea: Name) -> types.CallToolResult:
     """팀 프로젝트에 주제 후보를 추가합니다. 후보 비교는 호스트에서 목적·제약을 근거로 제안합니다."""
     with store.room(project_key, write=True) as r:
@@ -438,7 +598,9 @@ def finalize_poll(project_key: str, poll_id: str, agreed_tie_choice: str = "") -
             if reopen:
                 p["reopen_nominations"] = True
             if p["kind"] == "주제":
-                r.state.update(topic=winner, draft=None)
+                previous_inputs = stable_id([r.state["brief"], r.state["topic"]])
+                r.state["topic"] = winner
+                refresh_decision(r.state, previous_inputs)
     return result(project_key)
 
 
@@ -452,8 +614,9 @@ def accept_leadership(project_key: str, poll_id: str) -> types.CallToolResult:
             raise ValueError("현재 추천된 조장 당사자만 수락할 수 있습니다.")
         if not latest.get("accepted"):
             latest["accepted"] = True
+            previous_inputs = stable_id([r.state["brief"], r.state["topic"]])
             r.state["brief"]["leader"] = r.actor
-            r.state["draft"] = None
+            refresh_decision(r.state, previous_inputs)
     return result(project_key, "당사자가 조장 역할을 수락했습니다.")
 
 
@@ -491,15 +654,38 @@ def record_meeting(project_key: str, notes: Long, decisions: Annotated[list[Shor
     return result(project_key, "회의 결정을 기록했습니다.")
 
 
+def team_path(value):
+    relative = value.strip().replace("\\", "/")
+    if (PureWindowsPath(relative).anchor or any(p in ("", ".", "..") for p in relative.split("/"))
+            or any(c in '<>:"|?*' or ord(c) < 32 for c in relative)):
+        raise ValueError("팀 폴더 안의 상대 경로를 입력해 주세요. 예를 들면 06-제출/보고서.pdf입니다.")
+    return relative
+
+
+@tool()
+def record_video_file(project_key: str, category: Name, location: Short, expected_revision: int) -> types.CallToolResult:
+    """가상 영상팀의 시나리오, 웹툰 원화, 녹화본, 편집 영상, 자막 위치를 버전별로 보관합니다. 원본 업로드나 제출은 하지 않습니다."""
+    if category not in video_example.ASSETS:
+        raise ValueError("영상팀 파일 종류를 선택해 주세요.")
+    value = public_link(location) if location.lower().startswith(("http://","https://")) else team_path(location)
+    with store.room(project_key, write=True, expected=expected_revision) as r:
+        demo = video_example.active(r.state)
+        if not demo:
+            raise ValueError("영상팀 예시에서 파일 위치를 기록할 수 있어요.")
+        history = demo.setdefault("files", {}).setdefault(category, [])
+        if not history or history[-1] != value:
+            if len(history) >= 20:
+                raise ValueError("예시에서는 종류별로 20개 버전까지 기록할 수 있어요.")
+            history.append(value)
+    return result(project_key)
+
+
 @tool()
 def record_deliverable(project_key: str, deliverable: Name, evidence_url: str = "", local_path: Short = "") -> types.CallToolResult:
     """최종 공유 URL 또는 팀 폴더 기준 상대 파일명 중 하나를 기록합니다. 파일의 실재나 제출 완료는 당사자가 확인합니다."""
     if bool(evidence_url) == bool(local_path):
         raise ValueError("최종 파일의 공유 링크 또는 팀 폴더 안의 파일명 중 하나를 적어 주세요.")
-    relative = local_path.strip().replace("\\", "/")
-    if local_path and (PureWindowsPath(relative).anchor or any(p in ("", ".", "..") for p in relative.split("/"))
-                       or any(c in '<>:"|?*' or ord(c) < 32 for c in relative)):
-        raise ValueError("팀 폴더 안의 상대 경로를 입력해 주세요. 예를 들면 06-제출/보고서.pdf입니다.")
+    relative = team_path(local_path) if local_path else ""
     with store.room(project_key, write=True) as r:
         if deliverable not in r.state["brief"]["deliverables"]:
             raise ValueError("등록된 산출물을 선택해 주세요.")
@@ -529,11 +715,21 @@ async def import_drive_reference(project_key: str, file_id: str, title: Short = 
 
 @tool(external=True)
 async def add_reference_link(project_key: str, url: str, name: Short = "참고 링크") -> types.CallToolResult:
-    """팀에 준 URL을 저장합니다. 대표가 지정한 Google 파일은 연결이 있으면 본문을 읽고, 읽기 실패 시 링크를 보관합니다."""
+    """비 마이 에이전트 공식 요강과 연결한 Google 파일은 내용을 확인하고, 그 외 링크는 북마크로 보관합니다."""
     url = public_link(url)
     file_id = workspace.drive_file_id(url)
     with store.room(project_key) as r:
         can_read = r.role == "owner" and file_id and workspace.capabilities(r.pid)["drive_enabled"]
+    if video_example.official_url(url):
+        ref, facts = await video_example.official_reference()
+        with store.room(project_key, write=True) as r:
+            refs = r.state["references"]
+            if not any(x["id"] == ref["id"] for x in refs):
+                if len(refs) >= 30:
+                    raise ValueError("이 프로젝트는 자료 30개까지 보관합니다.")
+                refs.append(ref)
+                r.state["brief"]["reference_status"] = "provided"
+        return result(project_key, f"{ref['name']} · {facts['due']} {facts['time']} 마감 · 영상은 {facts['limit']}초 이내입니다.", show_notice=True)
     message = "링크를 보관했습니다. 본문을 반영하려면 파일이나 텍스트를 첨부해 주세요."
     if can_read:
         try:
@@ -620,6 +816,8 @@ async def health(request):
 
 
 app = mcp.streamable_http_app()
+slack_runtime = slack_socket.Runtime(sys.modules[__name__])
+app.router.lifespan_context = slack_runtime.lifespan(app.router.lifespan_context)
 
 
 async def authenticate(request, call_next):

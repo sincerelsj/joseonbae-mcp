@@ -48,17 +48,22 @@ def new_key(con, pid, kind, actor):
     return token
 
 
-def create(initial=None):
+def insert_project(con, initial=None):
     from .workflow import merge_brief
+    pid = secrets.token_hex(7)
+    state = fresh_project()
+    if initial:
+        merge_brief(state, initial)
+    con.execute("INSERT INTO projects VALUES (?,0,?)", (pid, json.dumps(state, ensure_ascii=False)))
+    return pid
+
+
+def create(initial=None):
     con = db()
     try:
         with con:
             con.execute("BEGIN IMMEDIATE")
-            pid = secrets.token_hex(7)
-            state = fresh_project()
-            if initial:
-                merge_brief(state, initial)
-            con.execute("INSERT INTO projects VALUES (?,0,?)", (pid, json.dumps(state, ensure_ascii=False)))
+            pid = insert_project(con, initial)
             return new_key(con, pid, "owner", "대표")
     finally:
         con.close()
@@ -129,7 +134,9 @@ def room(key, *, write=False, expected=None):
 
 
 def view(key):
+    from .team_check import summary
     from .production import board
+    from .video_example import active
     from .slack import channel_for
     from .workspace import capabilities
     from .notion import enabled as notion_enabled
@@ -145,6 +152,7 @@ def view(key):
                 "expired": bool(p.get("closes_at") and datetime.fromisoformat(p["closes_at"]) <= now),
                 "my_vote": p["votes"].get(r.actor) if r.role == "member" else None})
         return {"project_key": key, "project_id": r.pid, "revision": r.revision, "access": r.role, "actor": r.actor,
+                "video_example": active(s), "is_example": bool(s.get("video_example")), "team_check": summary(s),
                 "created_at": s.get("created_at"), "first_task_started_at": s.get("first_task_started_at"),
                 "member_review_started": bool(s.get("member_review_started")),
                 "preferences": s.get("preferences", {}), "assignment_members": assignment_members(s) if s["draft"] else [],
@@ -153,6 +161,8 @@ def view(key):
                 "brief": s["brief"], "brief_version": brief_version(s), "intake": questions(s["brief"]), "presentation": bool(presentation(s["brief"])),
                 "references": refs, "date_conflicts": conflicting_dates(s["brief"], refs),
                 "ideas": s["ideas"], "polls": polls, "topic": s["topic"],
+                "team_question": s.get("team_question"),
+                "recent_questions": s.get("question_history", [])[-3:],
                 "draft": s["draft"], "plan": s["plan"],
                 "plan_outdated": bool(s["plan"] and s["plan"].get("inputs_id") != stable_id([s["brief"], s["topic"]])),
                 "checklist": checklist(s), "minutes": s["minutes"],

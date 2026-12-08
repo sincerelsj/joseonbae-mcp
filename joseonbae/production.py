@@ -7,6 +7,7 @@ import re
 from pydantic import Field
 
 from .workflow import Input, KST, Name, Short, presentation, stable_id
+from . import video_example
 
 
 def route(label, roles, fraction, tool, first, check):
@@ -52,6 +53,7 @@ def current(state):
 
 def board(state):
     b, plan = state["brief"], current(state)
+    demo = video_example.active(state)
     today = datetime.now(KST).date().isoformat()
     tasks = (plan or {}).get("tasks", [])
     outstanding = sorted((t for t in tasks if t.get("status") != "완료"), key=lambda t: t["due"])
@@ -73,7 +75,7 @@ def board(state):
                       "due": b.get("presentation_date") or "", **{k: ROUTES["script"][k] for k in ("tool","first","check")}})
     gaps = [m["name"] for m in b["members"] if not (m.get("role") or state.get("preferences", {}).get(m["name"], {}).get("preferred"))]
     return {"items": sorted(items, key=lambda x: ROUTES[x["kind"]]["fraction"]), "today": today,
-            "cuts": video_rows(b, None) if plan and "video" in kinds else [],
+            "cuts": (video_example.cuts(demo) if demo else video_rows(b, None)) if plan and "video" in kinds else [],
             "unassigned_roles": gaps, "next": outstanding[:4],
             "late": sum(t["due"] < today for t in outstanding), "remaining": len(outstanding),
             "phase": "초안" if state["draft"] else "확정" if plan else "재검토" if state["plan"] else "준비"}
@@ -162,7 +164,10 @@ def production_files(state, scenes=None, include_deck=False):
     if "video" in kinds:
         shots = ["# 영상 컷 구성 초안", "길이 미정으로 60초를 가정했습니다." if not b.get("video_seconds") else f"총 {b['video_seconds']}초"]
         subtitles, at = [], 0
-        for i,s in enumerate(video_rows(b, scenes), 1):
+        demo = video_example.active(state)
+        if demo:
+            files["웹툰/콘티와대사.md"] = video_example.comic_script(demo)
+        for i,s in enumerate(video_rows(b, scenes) if scenes else view["cuts"], 1):
             end = at + s["seconds"]
             shots.append(f"## {i}. {s['title']} · {stamp(at)}–{stamp(end)}\n\n화면 · {s['text']}\n\n내레이션 · {s['narration']}")
             subtitles.append(f"{i}\n{stamp(at)},000 --> {stamp(end)},000\n{clean(s['narration'])}\n")

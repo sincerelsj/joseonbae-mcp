@@ -169,6 +169,9 @@ def merge_brief(state, patch: Brief):
         for name in old - new:
             state["availability"].pop(name, None)
             state.get("preferences", {}).pop(name, None)
+            for question in [*state.get("question_history", []), state.get("team_question")]:
+                if question:
+                    question["answers"].pop(name, None)
         state["brief"] = b
         state["draft"] = None
 
@@ -290,7 +293,23 @@ def save_draft(state, draft):
     if state["brief"].get("member_review_required"):
         state["member_review_started"] = True
     if not state["draft"] or state["draft"]["id"] != draft["id"]:
+        previous = state["draft"] or state["plan"]
+        if previous and previous["tasks"] != draft["tasks"]:
+            summary = workload(previous, names(state), state.get("preferences", {}))
+            current = workload(draft, names(state), state.get("preferences", {}))
+            if summary["members"] != current["members"]:
+                state["prior_load"] = {row["name"]: row["share_percent"] for row in summary["members"]}
         state["draft"] = draft
+
+
+def refresh_decision(state, previous_inputs):
+    """Keep the team's actual tasks on a vote. Never rewrite the approved version."""
+    plan = state["draft"] or state["plan"]
+    if not plan or plan.get("inputs_id") != previous_inputs or questions(state["brief"])["next"]:
+        return
+    tasks = [Task(**{k: t[k] for k in Task.model_fields if k in t}) for t in plan["tasks"]]
+    slides = [Slide(**s) for s in plan["slides"]]
+    save_draft(state, build_plan(state, tasks, slides or None))
 
 
 def assignment_members(state):
@@ -308,9 +327,15 @@ def preference_conflicts(state):
         return []
     speakers = {slide["speaker"] for slide in draft["slides"]}
     assigned = speakers | {task["owner"] for task in draft["tasks"]}
-    return [name for name, survey in state.get("preferences", {}).items()
-            if (name in assigned and survey.get("available_minutes") == 0)
-            or (name in speakers and "발표" in survey.get("avoid", ""))]
+    surveys = state.get("preferences", {})
+    load = workload(draft, names(state), surveys)
+    conflicts = {row["name"] for row in load["members"] if row["over_capacity"]}
+    conflicts.update(name for name, survey in surveys.items()
+                     if (name in assigned and survey.get("available_minutes") == 0)
+                     or (name in speakers and "발표" in survey.get("avoid", "")))
+    conflicts.update(name for name, item in state.get("change_requests", {}).items()
+                     if name in assigned and not item.get("answered_on"))
+    return [name for name in names(state) if name in conflicts]
 
 
 def workload(plan, roster, preferences):
@@ -326,8 +351,12 @@ def workload(plan, roster, preferences):
     totals = [row["work_minutes"] + row["coordination_minutes"] for row in rows.values()]
     complete = not any(row["unestimated_tasks"] for row in rows.values())
     total = sum(totals)
+    for row, minutes in zip(rows.values(), totals):
+        # Round nonnegative shares to the nearest tenth, half up.
+        row["share_percent"] = ((2000 * minutes + total) // (2 * total)) / 10 if complete and total else None
+        row["over_capacity"] = row["available_minutes"] is not None and minutes > row["available_minutes"]
     return {"members": list(rows.values()), "known_minutes": total, "estimates_complete": complete,
-            "max_share_percent": round(100 * max(totals) / total, 1) if complete and total else None}
+            "max_share_percent": max(row["share_percent"] for row in rows.values()) if complete and total else None}
 
 
 def approve(state, draft_id):
