@@ -60,7 +60,10 @@ def set_outline(state, question, outline):
     question, outline = question.strip(), [x.strip() for x in outline if x.strip()]
     if not question or not outline or len(outline) > 12 or len(set(outline)) != len(outline):
         raise ValueError("공통 질문과 서로 다른 목차를 1~12개 적어 주세요.")
-    state["review_outline"] = {"question": question, "sections": outline}
+    updated = {"question": question, "sections": outline}
+    if state.get("alignment") and state.get("review_outline") != updated:
+        state["alignment_epoch"] = state.get("alignment_epoch", 0) + 1
+    state["review_outline"] = updated
 
 
 def add_check(state, stage, section, evidence, conclusion, issue):

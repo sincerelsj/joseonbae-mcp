@@ -391,6 +391,8 @@ def approve(state, draft_id):
     for i, t in enumerate(draft["tasks"], start=1):
         old = old_tasks.get((t["title"], t["owner"], t["due"], t["output"]), {})
         tasks.append(t | {"id": str(i), "status": old.get("status", "대기")})
+    if state.get("alignment") and (state.get("plan") or {}).get("id") != draft_id:
+        state["alignment_epoch"] = state.get("alignment_epoch", 0) + 1
     state["plan"] = draft | {"tasks": tasks}
     state["draft"] = None
 

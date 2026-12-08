@@ -56,9 +56,31 @@ python -m joseonbae.recovery restore <백업.sqlite3> <새-복구본.sqlite3>
 4. 실제 전환 때는 쓰기를 멈추고 마지막 백업을 다시 만든다. 기존 릴리즈를 복귀 경로로 보존하고 같은 Slack 앱의 이벤트 수신 인스턴스를 중복 실행하지 않는다. 복구본을 확인한 뒤 `JOSEONBAE_REQUIRE_EXISTING_DB=1`을 켜면 파일이 없거나 프로젝트가 비었을 때 새 DB로 조용히 시작하지 않는다. 빈 신규 설치에서 이 옵션을 먼저 켜지 않는다.
 5. 성공 기준은 재기동 후 같은 팀원으로 현황을 열어 기존 투표·승인과 계획을 확인하고, 다른 채널에서 조회가 거절되는 것이다. 사용자용 프로젝트 ZIP은 진행 기록 열람에 쓴다. 관리용 DB 복구본은 별도로 보관한다.
 
-## PostgreSQL로 이전하기
+## Supabase PostgreSQL에 연결하기
 
-조선배와 비슷한 Slack 투표 앱의 공개 사례로 [LunchBot](https://github.com/torbacka/lunch)은 PostgreSQL의 행 보안을 적용하고 [Polly 복제 프로젝트](https://github.com/adamgyulavari/polly)는 MySQL을 사용한다. 이번 공모전 참가팀의 DB 사용 통계는 확인되지 않았다. 조선배는 기존 마이그레이션과 검증을 재사용할 수 있는 PostgreSQL을 선택했다. [Supabase의 관리형 PostgreSQL](https://supabase.com/docs/guides/database/connecting-to-postgres)은 후보 중 하나다. 외부 서비스 비용은 [공모전 안내](https://arena.aifactory.space/bemyagent#dev)에 따라 별도 확인한다.
+2026년 12월 8일 서울 리전의 무료 조선배 프로젝트에 전용 스키마를 준비했다. Data API를 껐고 8개 테이블에 행 보안을 적용했다. anon과 authenticated에는 스키마 사용 권한이 없다. 실행 계정은 관리자 권한과 행 보안 우회 권한이 없다. 합성 프로젝트 두 개를 같은 트랜잭션에 넣어 다른 팀의 행이 보이지 않는지 확인하고 롤백했다. 운영 기록 이전 전이라 현재 빈 저장소다.
+
+빌더의 **MCP 서버 기본 설정**에 개발 브랜치, `JOSEONBAE_STORAGE=postgres`, `JOSEONBAE_STORE_ID`, 마스킹된 `JOSEONBAE_PG_URL`을 저장했다. 기존 릴리즈와 기본 설정은 별개다. 새 버전에서 실제 인증과 상태 검사를 통과하기 전까지 운영 연결로 표시하지 않는다. Slack 수신 앱은 기존 릴리즈와 중복 실행하지 않는다. 외부 서비스 유료 전환은 별도 결정이다.
+
+### 연결과 검증
+
+- [Supabase Connect](https://supabase.com/docs/guides/database/connecting-to-postgres)의 Session pooler를 사용한다. 호스트명은 해당 프로젝트에서 복사한다. 포트는 5432이고 실행 사용자명은 `jb_runtime.<project-ref>`다. 이 구현은 세션 설정과 트랜잭션 범위의 접근 조건을 사용하며 트랜잭션 풀러의 6543 포트를 거부한다.
+- 원격 연결은 `verify-full`로 강제한다. Supabase 풀러에는 [프로젝트의 SSL 설정에서 제공하는 공개 CA](https://supabase.com/docs/guides/database/ssl-enforcement)를 `joseonbae/supabase-root.crt`로 포함했다. 저장한 공개 인증서 파일의 SHA-256은 `700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7`이다. 갱신된 인증서는 새 파일로 검증한다. 인증 실패 시 검증을 낮추지 않는다.
+- 새 Supabase 프로젝트를 다시 마련할 때만 `python -m joseonbae.supabase_setup`의 출력을 관리자 SQL 편집기에서 한 번 실행한다. 기존 스키마나 계정이 있으면 중단한다. 처음에는 `jb_runtime`의 로그인이 꺼져 있다. 관리자가 안전한 환경에서 전용 암호를 난수로 발급하고 로그인을 허용한다. 발급한 값은 빌더 MCP 시크릿에만 저장한다. 관리자 암호와 서비스 역할 키는 MCP에 전달하지 않는다. 비밀번호를 SQL 본문이나 셸 명령줄에 넣지 않는다.
+- 프로젝트 상태와 버전은 `joseonbae.projects`에 기록한다. 확정 기준과 공유본, 참조 버전, 막힌 점, 당사자별 수락은 프로젝트 상태의 `alignment`에 저장한다. 한 팀의 행을 잠그고 담당자와 기준, 각 작업의 버전을 다시 확인한다. 최근 교체본과 관련 조율 내역은 같은 작업 기준에서 30건까지 보관한다. 팀에는 최신 공유본만 제공한다. 다른 팀의 접근 키와 방 식별자를 신뢰하지 않는다. 행 보안은 서버가 검증한 요청에 범위를 적용한다. DB 자격 증명을 가진 임의의 클라이언트에게는 안전한 권한 경계가 될 수 없으므로 시크릿은 서버 안에서만 사용한다.
+
+### 이미 초기화한 서울 DB에 기존 기록 넣기
+
+현재처럼 빈 스키마가 준비돼 있으면 새 스키마 생성 명령을 다시 실행하지 않는다. 운영 SQLite를 보존하고 쓰기를 멈춘 뒤 검증된 최종 복사본을 확보한다. 암호를 제외한 대상 식별자를 설정하고 별도 관리자 환경에서 아래 두 명령을 실행한다. 기존 DB와 프로젝트 수·채널 수·참여자 수를 대조한다. 이관 도중에는 대상 테이블을 잠근다. 한 행이라도 들어 있거나 식별자가 다르면 중단한다.
+
+~~~text
+python -m joseonbae.pg_admin seed-empty --runtime-role jb_runtime --snapshot verified.sqlite3 --store-id <대상_식별자>
+python -m joseonbae.pg_admin verify --runtime-role jb_runtime --snapshot verified.sqlite3 --store-id <대상_식별자>
+~~~
+
+이후 `JOSEONBAE_REQUIRE_EXISTING_DB=1`을 켜고 새 릴리즈의 시크릿, 외부 PostgreSQL 접속, 상태 검사와 기존 팀 조회를 확인한다. 현재 운영 환경에서 SQLite를 회수할 수 없다면 기존 릴리즈에 쓰기를 이어 가고 빈 DB로 전환하지 않는다.
+
+### 별도 빈 DB에서 이관을 연습할 때
 
 학생은 DB 계정을 만들지 않는다. 팀 MCP가 Slack 워크스페이스와 채널 ID로 프로젝트를 찾고 Slack 사용자 ID로 참여자와 대표의 권한을 확인한다. 이름이 같은 두 프로젝트에도 서로 다른 ID를 부여한다. 계정별 투표, 배정 수락, 상세 일정, 진행 상태와 파일 위치를 기존 프로젝트 상태와 버전 그대로 옮긴다. 영상과 웹툰 원본은 팀이 정한 폴더에 남는다.
 

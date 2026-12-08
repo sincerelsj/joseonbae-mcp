@@ -172,7 +172,7 @@ def plan(pid, view):
         if len("\n".join(labels)) > 2600:
             return card("전체 분담안 확인 필요", "분담안이 길어요. 빌더에서 전체 내용을 검토하고 수락해 주세요.")
     else:
-        actions = [("내 할 일", "tasks", pid, item["id"])]
+        actions = [("내 할 일", "tasks", pid, item["id"]), ("통합 점검", "align", pid)]
     title = "분담 초안 · 각자 확인해 주세요" if draft else "확정된 팀 일정"
     result = card(title, "\n".join(labels), actions)
     if len(item["tasks"]) <= 35:
@@ -182,6 +182,9 @@ def plan(pid, view):
         notes = labels[len(rows):]
         if not draft:
             notes = [f"완료 {sum(t['status'] == '완료' for t in item['tasks'])} / {len(rows)}건 · 내 할 일에서 시작과 완료를 기록해요."]
+            data = view.get("alignment") or {}
+            if data.get("issues"):
+                notes.append(f"함께 확인할 항목 {len(data['issues'])}건 · 통합 점검에서 조율해요.")
         result["blocks"] = grid(title, [columns] + rows, "\n".join(notes), actions)["blocks"]
     return result
 
@@ -193,6 +196,12 @@ def modal(op, channel, args, initial=None):
         "link": ("빌더 팀 연결하기", [("value", "대표용 연결 코드 · 채널에 쓰지 마세요", 80)]),
         "ask": ("팀에 한 가지 묻기", [("value", "어떤 아이디어를 모을까요?", 60)]),
         "reply": ("내 의견 남기기", [("value", "팀에 공유할 한 줄", 60)]),
+        "share": ("내 작업 공유", [("summary", "팀과 개인 AI에 공유할 요약만 · 대화 원문 제외", 240),
+                              ("sources", "참고한 번호와 버전 · 예시 2=v1, 3=v2", 100),
+                              ("target", "이 작업을 쓸 최종 산출물 이름", 60),
+                              ("seconds", "제출 영상일 때만 · 재생 시간(초)", 5),
+                              ("blocker", "도움이 필요하면 막힌 부분 한 줄", 100)]),
+        "counter": ("다른 조율안 제안", [("value", "바꿀 내용 · 양쪽에서 다시 확인해요", 180)]),
         "prefs": ("내 역할 정하기", [("strengths", "잘하는 일", 120), ("preferred", "맡고 싶은 일", 120)]),
         "change": ("분담 조정 요청", [("value", "어떤 일을 어떻게 바꾸고 싶나요?", 200)]),
         "swap": ("담당 변경", [("task", "초안의 업무 번호", 3), ("owner", "새 담당자의 팀 별칭", 60)]),
@@ -206,9 +215,21 @@ def modal(op, channel, args, initial=None):
         element = {"type": "plain_text_input", "action_id": "entry", "max_length": limit} if limit else {
             "type": "datepicker", "action_id": "entry"}
         value = (initial or {}).get(name)
-        if value:
+        choices = (initial or {}).get("choices", [])
+        if op == "share" and name == "sources" and 0 < len(choices) <= 100:
+            label = "실제로 참고한 작업과 버전"
+            options = [{"text": plain(clean(title)[:75]), "value": item} for title, item in choices]
+            element = {"type": "multi_static_select", "action_id": "entry", "options": options,
+                       "placeholder": plain("참고한 작업이 있다면 선택하세요")}
+            selected = [x for x in options if x["value"] in (value or "").split(", ")]
+            if selected:
+                element["initial_options"] = selected
+        elif value:
             element["initial_value" if limit else "initial_date"] = ", ".join(value) if isinstance(value, list) else value
         blocks.append({"type": "input", "block_id": name, "label": plain(label), "element": element})
+        if op == "share" and name != "summary":
+            blocks[-1]["optional"] = True
+    submit = {"link": "연결", "share": "팀에 공유", "counter": "대안 제안"}.get(op, "저장")
     return {"type": "modal", "callback_id": "jb_" + op, "private_metadata": json.dumps([channel, *args]),
-            "title": plain(title), "submit": plain("연결" if op == "link" else "저장"),
+            "title": plain(title), "submit": plain(submit),
             "close": plain("취소"), "blocks": blocks}

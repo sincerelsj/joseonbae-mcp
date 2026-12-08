@@ -54,7 +54,7 @@ export function Team({v,call,saveFile,initialPart,go,view,ask}) {
     <button className="textbutton" onClick={()=>go("gather")}>한 번에 하나씩 · 팀방 열기 →</button>
     <div className="seg" role="group" aria-label="팀 활동 선택">{groups.map(([id,name])=>
       <button key={id} aria-pressed={id===part||(id==="ideas"&&part==="elect")||(id==="progress"&&part==="compare")||(id==="people"&&part==="assist")} onClick={()=>go("team",id)}>{name}</button>)}</div>
-    {part==="progress"&&<Progress {...{v,view,go}}/>}
+    {part==="progress"&&<Progress {...{v,view,go,call}}/>}
     {part==="compare"&&<><button className="textbutton" onClick={()=>go("team","progress")}>← 진행 점검</button><Compare {...{v,view,call,ask}}/></>}
     {part==="assist"&&<><button className="textbutton" onClick={()=>go("team","people")}>← 팀원·역할</button><Assist {...{v,view,call,ask,saveFile}}/></>}
     <section hidden={part!=="ideas"&&part!=="elect"} className="card stack"><h2>{view.videoDemo?"웹툰 첫 장면 브레인스토밍":"아이디어와 투표"}</h2>

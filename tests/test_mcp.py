@@ -99,6 +99,15 @@ class TransportTests(unittest.TestCase):
                     first = approved["plan"]["tasks"][0]
                     updated = await call("set_task_status", project_key=keys[0], plan_id=draft_id, task_id=first["id"], status="진행 중")
                     self.assertIsNotNone(updated["first_task_started_at"])
+                    context = await call("read_team_context", project_key=keys[0])
+                    self.assertNotIn(keys[0], str(context))
+                    self.assertIn("보증금", context["prompt"])
+                    shared = await call("share_work_update", project_key=keys[0], basis=context["basis"],
+                                        task_id=first["id"], version=0, summary="보증금 부담을 조사한 초안", blocker="표본 대조")
+                    item = shared["alignment"]["issues"][0]
+                    accepted = await call("respond_alignment", project_key=keys[0], issue_id=item["id"], proposal_round=1)
+                    self.assertTrue(accepted["alignment"]["issues"][0]["agreed"])
+                    self.assertEqual(accepted["plan"]["tasks"][0]["status"], "진행 중")
         repetitions = int(os.getenv("JOSEONBAE_E2E_REPEATS", "1"))
         self.assertGreaterEqual(repetitions, 1)
         for run in range(1, repetitions + 1):
@@ -364,6 +373,17 @@ class BrowserTests(unittest.TestCase):
             expect(page.get_by_text("4/4명 · 100%",exact=True)).to_be_visible()
             expect(page.get_by_text("윤 · 이번엔 대사를 맡고 싶어요 · 반영",exact=True)).to_be_visible()
             expect(page.get_by_text("미측정",exact=True)).to_have_count(0)
+            role("윤")
+            page.locator("summary").filter(has_text="작업 통합 점검").click()
+            page.locator("summary").filter(has_text="내 AI에 가져갈 팀 맥락").click()
+            expect(page.get_by_label("내용을 확인하고 필요한 부분만")).to_have_value(re.compile("내 일"))
+            page.locator("summary").filter(has_text="번 작업 공유").first.click()
+            page.get_by_label("팀원이 개인 AI에도 가져갈 수 있는 요약").first.fill("웹툰 대사 첫 초안")
+            page.get_by_label("어떤 도움이 필요한가요?").first.fill("대사와 시연 대조")
+            btn("팀에 공유").first.click()
+            expect(page.get_by_text("도움을 요청했어요.",exact=False).first).to_be_visible()
+            btn("조율안 수락").first.click()
+            expect(page.get_by_text("합의 후 반영 대기",exact=False).first).to_be_visible()
             fits()
             self.assertIsNone(page.evaluate("localStorage.getItem('joseonbae-local-project')"))
             self.assertFalse(errors)

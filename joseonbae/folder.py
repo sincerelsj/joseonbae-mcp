@@ -156,6 +156,17 @@ def project_files(state, project_id, alarms=False):
     if not state["minutes"]:
         minutes.append("일시 · 참석자 · 안건\n\n결정한 것\n\n미결 사항\n\n후속 업무 · 담당 · 기한")
     files["03-회의/회의록.md"] = "\n\n".join(minutes) + "\n"
+    if state.get("alignment"):
+        from .alignment import report
+        data = report(state)
+        if data["ready"] and not data["stale"]:
+            items = ["# 팀 공유본과 조율 기록"]
+            for row in data["rows"]:
+                if row["version"]:
+                    items.append(f"## {row['id']}번 {row['title']} v{row['version']}\n{row['summary']}")
+            for x in data["issues"]:
+                items.append(x["reason"] + "\n" + x["proposal"] + (" · 합의 후 반영 대기" if x["agreed"] else " · 조율 중"))
+            files["03-회의/작업통합.md"] = "\n\n".join(items) + "\n"
     if state.get("review_outline"):
         from .team_check import review_text
         files["03-회의/초안검토.md"] = review_text(state)

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { readFile } from "./folder.jsx";
+import { Alignment } from "./alignment.jsx";
 
 function elapsed(seconds){
   if(seconds==null)return "미측정";
@@ -7,7 +8,7 @@ function elapsed(seconds){
   return (seconds>=3600?Math.floor(seconds/3600)+"시간 ":"")+Math.floor(seconds%3600/60)+"분";
 }
 
-export function Progress({v,view,go}){
+export function Progress({v,view,go,call}){
   const {plan,proposed}=view;
   const stats=v.team_check;
   const {preferred,checkpoints:cp}=stats;
@@ -27,6 +28,7 @@ export function Progress({v,view,go}){
   ].filter(Boolean).join("\n");
   return <section className="stack card">
     <div className="sectionline"><h2>진행 점검</h2>{view.ready&&<button onClick={()=>go("plan","load")}>업무량 보기</button>}</div>
+    {v.alignment?.ready&&<Alignment key={v.actor+v.alignment.basis} data={v.alignment} call={call}/>}
     <small>{v.brief.leader?"수락한 조장 · "+v.brief.leader:"조장 미확정 · 추천을 받은 사람이 직접 수락해요."}</small>
     <label>팀 공지 초안<textarea readOnly value={note} rows={6} onFocus={e=>e.target.select()}/></label>
     <small>복사해서 공유하세요. 팀원에게 자동으로 보내지 않아요.</small>

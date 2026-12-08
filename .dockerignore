@@ -6,6 +6,7 @@
 !builder-instructions.md
 !joseonbae/
 !joseonbae/*.py
+!joseonbae/supabase-root.crt
 !ui/
 !ui/*.js
 !ui/*.jsx

@@ -35,6 +35,10 @@ def _schema(pg, role, store_id):
         raise ValueError("권한이 제한된 별도의 실행 계정을 지정하세요.")
     if pg.execute("SELECT to_regnamespace('joseonbae') AS namespace").fetchone()["namespace"] is not None:
         raise ValueError("기존 저장소에는 덮어쓸 수 없습니다. 새 데이터베이스에서 실행하세요.")
+    _install(pg, role, sql.Literal(store_id))
+
+
+def _install(pg, role, identity):
     pg.execute("CREATE SCHEMA joseonbae")
     pg.execute("SET LOCAL search_path = joseonbae, pg_catalog")
     pg.execute(store.CORE_SCHEMA)
@@ -66,9 +70,11 @@ def _schema(pg, role, store_id):
     # PostgreSQL requires UPDATE privilege on at least one column to take a row lock.
     pg.execute(sql.SQL("GRANT UPDATE(hash) ON credentials TO {}").format(name))
     pg.execute(sql.SQL("GRANT SELECT,INSERT,DELETE ON slack_receipts TO {}").format(name))
+    pg.execute("ALTER TABLE slack_receipts ENABLE ROW LEVEL SECURITY")
+    pg.execute(sql.SQL("CREATE POLICY deduplicate ON slack_receipts TO {} USING (true) WITH CHECK (true)").format(name))
     pg.execute(sql.SQL("""CREATE VIEW storage_status AS SELECT {}::text AS store_id, {}::integer AS version,
                           {}::text AS runtime_role, EXISTS(SELECT FROM projects) AS populated""").format(
-        sql.Literal(store_id), sql.Literal(postgres.VERSION), sql.Literal(role)))
+        identity, sql.Literal(postgres.VERSION), sql.Literal(role)))
     pg.execute(sql.SQL("REVOKE ALL ON storage_status FROM PUBLIC"))
     pg.execute(sql.SQL("GRANT SELECT ON storage_status TO {}").format(name))
 
@@ -103,22 +109,33 @@ def _transfer(source, pg, *, copy):
         raise ValueError("이전용 저장소에 연결 코드가 남아 있습니다.")
 
 
-def provision(role, source_path=None, *, verify_only=False):
+def provision(role, source_path=None, *, verify_only=False, seed_empty=False, expected_store=None):
     """Atomically create, load and compare a fresh schema. Never modify an existing one."""
-    if verify_only and not source_path:
+    if (verify_only or seed_empty) and not source_path:
         raise ValueError("대조할 백업을 선택하세요.")
+    if seed_empty and (verify_only or not expected_store):
+        raise ValueError("대상 저장소 식별자를 확인하세요.")
     with closing(recovery.read_only(Path(source_path))) if source_path else nullcontext() as source:
         summary = {"projects": 0, "channels": 0, "members": 0}
         if source:
             source.execute("BEGIN")
             summary = recovery.check(source)
         with closing(postgres.connect("JOSEONBAE_PG_ADMIN_URL")) as pg, pg.transaction():
-            if verify_only:
-                pg.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            if verify_only or seed_empty:
+                if verify_only:
+                    pg.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                else:
+                    pg.execute("LOCK TABLE " + ", ".join("joseonbae." + name for name in
+                               (*TABLES, "slack_links", "slack_installations")) + " IN ACCESS EXCLUSIVE MODE")
+                    if any(pg.execute(f"SELECT 1 FROM joseonbae.{name} LIMIT 1").fetchone()
+                           for name in (*TABLES, "slack_links", "slack_installations")):
+                        raise ValueError("대상 저장소에 기록이 있어 이전을 중단합니다.")
                 status = pg.execute("SELECT * FROM joseonbae.storage_status").fetchone()
                 if status["runtime_role"] != role or status["version"] != postgres.VERSION:
                     raise ValueError("저장소 계정 또는 버전이 다릅니다.")
                 store_id = status["store_id"]
+                if expected_store and store_id != expected_store:
+                    raise ValueError("지정한 저장소와 대상이 다릅니다.")
             else:
                 store_id = secrets.token_hex(16)
                 _schema(pg, role, store_id)
@@ -129,14 +146,16 @@ def provision(role, source_path=None, *, verify_only=False):
 
 def main():
     parser = argparse.ArgumentParser(description="새 PostgreSQL 저장소를 만들거나 이전 결과를 대조합니다.")
-    parser.add_argument("action", choices=("init", "migrate", "verify"))
+    parser.add_argument("action", choices=("init", "migrate", "seed-empty", "verify"))
+    parser.add_argument("--store-id")
     parser.add_argument("--runtime-role", required=True)
     parser.add_argument("--snapshot", type=Path)
     args = parser.parse_args()
     if (args.action == "init") == bool(args.snapshot):
-        parser.error("migrate와 verify에만 --snapshot이 필요합니다.")
+        parser.error("init 이외의 작업에는 --snapshot이 필요합니다.")
     try:
-        print(json.dumps(provision(args.runtime_role, args.snapshot, verify_only=args.action == "verify")))
+        print(json.dumps(provision(args.runtime_role, args.snapshot, verify_only=args.action == "verify",
+                                   seed_empty=args.action == "seed-empty", expected_store=args.store_id)))
     except (psycopg.Error, sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"저장소 작업 실패 ({type(exc).__name__}). 접속 권한, 새 DB, 백업을 확인하세요.\n")
 

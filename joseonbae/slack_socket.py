@@ -19,7 +19,8 @@ LOG = logging.getLogger(__name__)
 COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "ask", "목표": "brief",
             "계획": "outline", "큰 계획": "outline", "일정": "schedule", "분담": "draft", "세부 일정": "schedule",
             "진행": "status", "진행 관리": "status", "브레인스토밍": "ask",
-            "자료": "source", "내 할 일": "tasks", "내일정": "tasks"}
+            "자료": "source", "내 할 일": "tasks", "내일정": "tasks",
+            "통합 점검": "align", "작업 공유": "align", "내 AI 맥락": "context"}
 
 
 def decode(req, team, channel, bot_id):
@@ -69,6 +70,9 @@ def decode(req, team, channel, bot_id):
             channel = target
             values = {name: (field["entry"].get("value") or field["entry"].get("selected_date") or "").strip()
                       for name, field in view["state"]["values"].items()}
+            source = view["state"]["values"].get("sources", {}).get("entry", {})
+            if source.get("type") == "multi_static_select":
+                values["sources"] = ", ".join(o["value"] for o in source.get("selected_options") or []) or "없음"
             data = (view["callback_id"][3:], args, values)
             message_id = view["id"] + ":" + user
         else:
@@ -216,6 +220,10 @@ class Listener:
                         v = store.view(key)
                         args = [args[0], v["brief_version"]]
                         initial = v["brief"]
+                if op in ("share", "counter"):
+                    with who.access(args[0]) as key:
+                        data = self.api.read_team_context(key)
+                        initial = bot.alignment_form(op, args, data)
             web.views_open(trigger_id=trigger, view=cards.modal(op, who.channel, args, initial))
             return
         if not room:

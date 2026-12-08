@@ -19,6 +19,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip==26.3 && python -m pip in
     && useradd --uid 10001 --gid 10001 --no-create-home joseonbae \
     && install -d -o joseonbae -g joseonbae /var/lib/joseonbae
 COPY joseonbae/*.py ./joseonbae/
+COPY joseonbae/supabase-root.crt ./joseonbae/
 COPY builder-instructions.md ./
 COPY builder/knowledge/*.md ./builder/knowledge/
 COPY ["조선배-시작폴더/시작하기.md", "./조선배-시작폴더/"]

@@ -16,6 +16,23 @@ from joseonbae import recovery, slack_room, store
 
 
 class StorageGuard(unittest.TestCase):
+    def test_session_pooler_pins_ca_and_rejects_transaction_mode(self):
+        import ssl
+        from joseonbae import postgres
+        uri = "postgresql://jb_runtime.example@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres?sslmode=disable"
+        with patch.dict(os.environ, {"TEST_URL": uri}), patch.object(postgres.psycopg, "connect") as connect:
+            postgres.connect("TEST_URL")
+            settings = connect.call_args.kwargs
+            self.assertEqual(settings["sslmode"], "verify-full")
+            self.assertNotIn("options", settings)
+            cert = Path(settings["sslrootcert"])
+            self.assertEqual(cert.name, "supabase-root.crt")
+            self.assertEqual(ssl.create_default_context(cafile=str(cert)).cert_store_stats()["x509_ca"], 1)
+            os.environ["TEST_URL"] = uri.replace(":5432/", ":6543/")
+            with self.assertRaises(RuntimeError):
+                postgres.connect("TEST_URL")
+            connect.assert_called_once()
+
     def test_bad_configuration_never_creates_a_local_team(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"JOSEONBAE_DB": str(Path(tmp)/"team.sqlite3")}):
             for cfg in ({"JOSEONBAE_STORAGE": "postgre"}, {"JOSEONBAE_STORAGE": "sqlite", "JOSEONBAE_PG_URL": ""},
@@ -73,7 +90,7 @@ class PostgresFlow(unittest.TestCase):
                           JOSEONBAE_PG_URL=self.url, JOSEONBAE_REQUIRE_EXISTING_DB=str(int(bool(result["projects"]))))
 
     def test_one_week_video_team_continues_from_approved_schedule(self):
-        from joseonbae import pg_admin
+        from joseonbae import pg_admin, server
         from test_slack_socket import SlackFlow
         replay = SlackFlow()
         self.addCleanup(replay.doCleanups)
@@ -81,6 +98,10 @@ class PostgresFlow(unittest.TestCase):
         replay.play_four_person_video_project()
         who = replay.actor(1)
         pid = who.lookup()["project"]
+        with who.access(pid) as key:
+            data = server.read_team_context(key)
+            task = next(r for r in data["rows"] if r["mine"])
+            server.share_work_update(key, data["basis"], task["id"], 0, "웹툰 여섯 컷 초안", target="웹툰")
         with who.access(pid) as key, store.room(key) as room:
             original = room.state
             revision = room.revision
@@ -95,6 +116,33 @@ class PostgresFlow(unittest.TestCase):
         self.assertIn("완료 1 /", str(replay.mention(1, "진행 관리")["blocks"]))
         self.assertIn("확정된 팀 일정", replay.mention(0, "일정")["text"])
         self.assertIn("웹툰", str(replay.mention(1, "내 할 일")["blocks"]))
+        with who.access(pid) as key:
+            self.assertIn("웹툰 여섯 컷 초안", server.read_team_context(key)["prompt"])
+
+    def test_supabase_setup_and_verified_seed(self):
+        import psycopg
+        from joseonbae import pg_admin, supabase_setup
+        # Simulate the Supabase SQL editor on a fresh DB. The test cluster already owns jb_runtime.
+        script = supabase_setup.setup_sql().replace("jb_runtime", "jb_supabase")
+        with psycopg.connect(os.environ["JOSEONBAE_PG_ADMIN_URL"], autocommit=True) as pg:
+            pg.execute(script)
+            sid = pg.execute("SELECT store_id FROM joseonbae.storage_status").fetchone()[0]
+            self.assertEqual(len(sid), 32)
+            pg.execute("SET ROLE jb_supabase")
+            self.assertEqual(pg.execute("SELECT store_id FROM joseonbae.storage_status").fetchone()[0], sid)
+            self.assertTrue(pg.execute("SELECT row_security_active('joseonbae.projects')").fetchone()[0])
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                pg.execute("SELECT * FROM joseonbae.store_identity")
+        self.actors[0].start("조선배 이전 연습")
+        snapshot = self.temp / "seed.sqlite3"
+        recovery.copy_database(store.database_path(), snapshot)
+        with self.assertRaises(ValueError):
+            pg_admin.provision("jb_supabase", snapshot, seed_empty=True, expected_store="wrong")
+        result = pg_admin.provision("jb_supabase", snapshot, seed_empty=True, expected_store=sid)
+        self.assertEqual(result["projects"], 1)
+        self.assertEqual(result, pg_admin.provision("jb_supabase", snapshot, verify_only=True, expected_store=sid))
+        with self.assertRaises(ValueError):
+            pg_admin.provision("jb_supabase", snapshot, seed_empty=True, expected_store=sid)
 
     def test_snapshot_migration_reconnect_and_row_security(self):
         from joseonbae import pg_admin, server

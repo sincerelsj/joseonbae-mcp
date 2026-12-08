@@ -195,6 +195,7 @@ def room(key, *, write=False, expected=None):
 
 
 def view(key):
+    from .alignment import report
     from .team_check import summary
     from .production import board
     from .video_example import active
@@ -214,6 +215,7 @@ def view(key):
                 "my_vote": p["votes"].get(r.actor) if r.role == "member" else None})
         return {"project_key": key, "project_id": r.pid, "revision": r.revision, "access": r.role, "actor": r.actor,
                 "video_example": active(s), "is_example": bool(s.get("video_example")), "team_check": summary(s),
+                "alignment": report(s, r.actor if r.role == "member" else None),
                 "created_at": s.get("created_at"), "first_task_started_at": s.get("first_task_started_at"),
                 "member_review_started": bool(s.get("member_review_started")),
                 "preferences": s.get("preferences", {}), "assignment_members": assignment_members(s) if s["draft"] else [],

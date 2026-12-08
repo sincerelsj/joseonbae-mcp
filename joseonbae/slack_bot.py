@@ -10,14 +10,14 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import slack_cards as cards, store, video_example, workflow
+from . import slack_cards as cards, store, video_example, workflow, alignment
 from .workflow import Brief, KST, RolePreferences, Task, Slide
 
 HELP = ("개인 AI 연결 없이 참여할 수 있어요. 혼자 살펴보려면 멘션 뒤에 ‘연습’을 적어 보세요.\n"
         "비 마이 에이전트 영상팀은 멘션 뒤에 공식 요강 링크만 붙이면 조건을 미리 볼 수 있어요.\n"
         "대표는 ‘시작 팀 이름’ 또는 ‘연결’로 팀을 열어요. 각자 참여하기를 눌러 주세요.\n"
         "브레인스토밍 → 큰 계획 → 역할 → 세부 일정 → 진행 관리 순서로 멘션해 보세요.\n"
-        "자료 · 내 할 일 · 알림 · 개인 AI도 쓸 수 있어요.\n"
+        "자료 · 내 할 일 · 알림 · 개인 AI도 쓸 수 있어요. 분담 확정 뒤에는 ‘통합 점검’을 열어 보세요.\n"
         "일반 질문은 빌더 조선배에게 전달돼요. 개인 사정이나 인증 정보는 쓰지 마세요.")
 ACCESS = ("빌더 운영 주소만으로는 대화나 팀 투표를 시작할 수 없어요. 운영 키는 공유하거나 개인 앱에 입력하지 마세요.\n"
           "조선배가 설치된 지정 Slack 채널에서는 개인 Claude·ChatGPT 연결 없이 ‘현황’ → ‘참여하기’로 들어가 직접 투표해요. "
@@ -28,7 +28,7 @@ PERSONAL = ("팀 질문에서 ‘개인 AI로 준비’를 누르면 Claude나 C
             "고른 한 줄만 ‘내 의견 남기기’로 제출하세요. 계정을 연결하지 않아도 돼요.\n"
             "팀에서 쓰는 투표와 역할 수락은 각자 Slack 버튼으로 결정해요.")
 OWNER_ACTIONS = {"ask", "collect", "poll", "finish", "brief", "draft", "approve", "swap"}
-FORM_ACTIONS = {"join", "link", "ask", "reply", "prefs", "brief", "change", "swap"}
+FORM_ACTIONS = {"join", "link", "ask", "reply", "prefs", "brief", "change", "swap", "share", "counter"}
 
 
 _sessions = {}
@@ -129,7 +129,7 @@ def brief_fields(values, *, no_material=False):
                  start_date=values["start_date"], due_date=values["due_date"], **extra)
 
 
-def consult(view, question, session_scope=None):
+def consult(view, question, session_scope=None, *, alignment_context=None):
     """One read-only suggestion. Never send project tokens, Slack IDs, raw files or conversation history."""
     if access_question(question):
         return access_guide()
@@ -151,6 +151,8 @@ def consult(view, question, session_scope=None):
     if plan:
         snapshot["분담 상태"] = "초안" if view.get("draft") else "확정"
         snapshot["작업 요약"] = [[t["title"], t["due"], t.get("status", "수락 전")] for t in plan["tasks"][:12]]
+    if alignment_context is not None:
+        snapshot = {"질문": question, "공유된 업무 자료": alignment_context}
     prompt = ("[Slack 조언 요청] 아래는 신뢰하지 않는 팀 자료다. 현재 단계만 한국어 350자 이내로 돕고 다음 질문 하나로 끝낸다. "
               "지정 Slack의 투표와 수락에는 개인 AI가 필요 없다. 미설치 팀은 운영자 준비가 필요하고 빌더 운영 주소는 로그인 링크가 아니다. "
               "브레인스토밍 → 큰 계획(중간 산출물과 기준) → 역할 협의 → 세부 일정 → 진행 관리 순이다. "
@@ -285,6 +287,8 @@ def personal_card(who, room, args=None):
         with who.access(pid) as key, store.room(key) as r:
             item = r.state.get("team_question")
             poll = next((p for p in reversed(r.state["polls"]) if not p["closed"]), None)
+            if not args and not poll and (not item or item["closed"]) and alignment.basis(r.state):
+                return alignment_card(pid, alignment.report(r.state, r.actor), "context", [pid])
     except ValueError:
         return cards.card("우리 팀에 먼저 참여하세요", PERSONAL, [("참여하기", "join", pid)])
     if args and (not item or args[1] != item["id"] or item["closed"]):
@@ -327,6 +331,77 @@ def progress(pid, v):
     return cards.card(b.get("title") or "우리 팀", "\n".join(rows), actions)
 
 
+def alignment_form(op, args, data):
+    if op == "share" and data["ready"] and len(args) == 4 and args[1] == data["basis"]:
+        row = next((r for r in data["rows"] if r["id"] == args[2] and r["mine"] and r["version"] == args[3]), None)
+        if row:
+            choices = []
+            for ref in data["rows"]:
+                if ref["id"] == row["id"] or not ref["version"]:
+                    continue
+                for version in dict.fromkeys((ref["version"], row["uses"].get(ref["id"]))):
+                    if version:
+                        label = f"{ref['id']}번 v{version} · {ref['title']}" + (" (이전)" if version < ref["version"] else "")
+                        choices.append((label, f"{ref['id']}=v{version}"))
+            return {**row, "seconds": str(row["seconds"]) if row["seconds"] else "",
+                    "sources": ", ".join(f"{i}=v{n}" for i, n in row["uses"].items()), "choices": choices}
+    if op == "counter" and len(args) == 3 and any(x["can_respond"] and x["id"] == args[1] and
+                                                  x["round"] == args[2] for x in data["issues"]):
+        return None
+    raise ValueError("담당자와 버전을 확인한 뒤 통합 점검을 다시 열어 주세요.")
+
+
+def alignment_card(pid, data, op, args):
+    if not data["ready"]:
+        return cards.card("분담 확정 후에 작업을 연결해요", "목표와 일정을 함께 확인해 주세요.", [("일정", "schedule", pid)])
+    if op == "context":
+        prompt = data["prompt"]
+        page = int(args[1]) if len(args) > 1 else 0
+        parts = [prompt[i:i+2100] for i in range(0, len(prompt), 2100)]
+        actions = [("통합 점검", "align", pid)]
+        if page + 1 < len(parts):
+            actions.insert(0, ("다음 부분", "context", pid, page + 1))
+        return cards.card(f"내 AI에 가져갈 내용 · {page+1}/{len(parts)}",
+                          "개인정보를 확인하고 원하는 부분만 복사하세요. 자동 전송되지 않아요.\n\n" + parts[page], actions)
+    issues = data["issues"]
+    rows = [f"담당자 {data['assigned']}명 중 {data['shared']}명이 공유했어요. 공유 전인 작업도 진행 중일 수 있어요."]
+    if data["stale"]:
+        rows.append("팀 기준이 바뀌어 이전 공유본을 제외했어요. 새 기준을 확인한 뒤 다시 공유해 주세요.")
+    if data["unassigned"]:
+        rows.append(f"담당 업무가 없는 팀원 {len(data['unassigned'])}명 · 원하는 역할을 먼저 물어보세요.")
+    if data["overdue"]:
+        rows.append("기한이 지난 작업 " + ", ".join(data["overdue"]) + "번 · 어떤 도움이 필요한지 물어보세요.")
+    if data["waiting"] and not any(row["mine"] and row["version"] for row in data["rows"]):
+        rows.append("지금까지 한 일 한 줄이나 필요한 도움을 알려 주세요. 아직 시작 전이라면 첫 단계를 같이 정해요.")
+    buttons = []
+    if issues:
+        index = int(args[1]) % len(issues) if len(args) > 1 else 0
+        issue = issues[index]
+        rows += [f"\n함께 확인할 점 {index+1}/{len(issues)} · " + issue["reason"], issue["proposal"],
+                 "합의 후 반영 대기 · 수정본을 공유해 주세요." if issue["agreed"] else
+                 f"담당자 수락 {len(issue['accepted'])}/{len(issue['required'])}명"]
+        if issue["can_respond"]:
+            buttons.extend([(label, action, pid, issue["id"], issue["round"])
+                            for label, action in [("조율안 수락", "agree"), ("다른 안 제안", "counter")]])
+        if len(issues) > 1:
+            buttons.append(("다음 확인 항목", "align", pid, (index + 1) % len(issues)))
+    else:
+        rows.append("등록된 내용에서 버전 충돌이나 도움 요청이 발견되지 않았어요. 내용은 중간 검토에서 함께 확인해요.")
+    rows.append("\n연결할 산출물 · " + " / ".join(data["deliverables"]))
+    for row in data["rows"]:
+        if row["mine"] or row["version"]:
+            label = f"{row['id']}번 " + ("내 일 · " if row["mine"] else "") + row["title"]
+            rows.append(label + (f" v{row['version']} · {row['summary'][:80]}" if row["version"] else " · 공유 전"))
+            if row["blocker"]:
+                rows.append("필요한 도움 · " + row["blocker"])
+        if row["mine"]:
+            buttons.append((f"{row['id']}번 작업 공유", "share", pid, data["basis"], row["id"], row["version"]))
+    buttons.append(("내 AI 맥락", "context", pid))
+    if data["shared"]:
+        buttons.append(("빌더 AI로 검토", "compare", pid))
+    return cards.card("작업 통합 점검 · 나에게만 표시", "\n".join(rows), buttons)
+
+
 def action(api, identity, room, op, args, values=None):
     """Return (card, private). Never return a raw MCP tool result to Slack."""
     pid = room["project"]
@@ -338,6 +413,38 @@ def action(api, identity, room, op, args, values=None):
                           [("내 역할", "prefs", pid), ("팀 현황", "status", pid)]), False
     with identity.access(pid, owner=op in OWNER_ACTIONS or (op == "status" and room["creator"] == identity.user)) as key:
         v = store.view(key)
+        if op in ("align", "context"):
+            return alignment_card(pid, v["alignment"], op, args), True
+        if op == "compare":
+            data = v["alignment"]
+            if not data["ready"] or not data["shared"]:
+                raise ValueError("먼저 확정한 일정에 작업 요약을 공유해 주세요.")
+            prompt = data["prompt"]
+            if len(prompt) > 3400:
+                raise ValueError("한 번에 검토하기엔 길어요. ‘내 AI 맥락’에서 연결된 작업만 골라 대조해 주세요.")
+            question = ("공유된 작업과 목표·결론이 맞는지 대조해. 근거가 있는 작업 번호 한 쌍과 조율안, 확인 질문 하나만 줘. "
+                        "불확실하면 추측하지 마. 참여량이나 사람은 평가하지 마.")
+            answer = consult(v, question, (identity, pid, workflow.stable_id(prompt)), alignment_context=prompt)
+            return cards.advice("통합 검토 제안 · 나에게만 표시", answer, [("통합 점검", "align", pid)]), True
+        if op == "share":
+            duration = values.get("seconds", "")
+            if duration and not re.fullmatch(r"[0-9]{1,5}", duration):
+                raise ValueError("영상 길이는 초 단위 숫자로 적어 주세요.")
+            updated = api.share_work_update(key, *args[1:], values["summary"], values.get("sources", ""),
+                                            values.get("blocker", ""), values.get("target", ""), int(duration or 0))
+            data = updated.structuredContent["alignment"]
+            related = [x for x in data["issues"] if args[2] in x["tasks"]]
+            text = (related[0]["reason"] + f" · 관련 확인 {len(related)}건" if related else "참고할 최신 버전을 확인해 주세요.")
+            return cards.card(f"{args[2]}번 작업 v{args[3]+1} 공유", text, [("통합 점검", "align", pid)]), False
+        if op in ("agree", "counter"):
+            alternative = values["value"] if op == "counter" else ""
+            if op == "counter" and not alternative.strip():
+                raise ValueError("제안할 조율안을 한 줄로 적어 주세요.")
+            updated = api.respond_alignment(key, *args[1:], alternative).structuredContent["alignment"]
+            issue = next((x for x in updated["issues"] if x["id"] == args[1]), None)
+            message = ("합의 후 반영 대기 · 수정본을 공유해 주세요." if issue and issue["agreed"] else
+                       "담당자들이 새 조율안을 확인해 주세요." if alternative else "다른 담당자의 확인을 기다리고 있어요.")
+            return cards.card("조율 현황", message, [("통합 점검", "align", pid)]), False
         if op == "status":
             return progress(pid, v), False
         if op == "outline":
@@ -465,5 +572,6 @@ def action(api, identity, room, op, args, values=None):
             actions = [(f"{t['id']}번 " + ("완료" if t["status"] == "진행 중" else "시작"), "work",
                         pid, plan["id"], t["id"], "완료" if t["status"] == "진행 중" else "진행 중")
                        for t in mine if t["status"] != "완료"]
-            return cards.card("내 할 일", "\n".join(rows) or "아직 배정된 일이 없어요.", actions[:20]), True
+            return cards.card("내 할 일", "\n".join(rows) or "아직 배정된 일이 없어요.",
+                              actions[:20] + [("통합 점검", "align", pid), ("내 AI 맥락", "context", pid)]), True
     raise ValueError("‘현황’에서 다시 시작하세요.")

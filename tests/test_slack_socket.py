@@ -67,6 +67,11 @@ class SlackFlow(unittest.TestCase):
         entries = {b["block_id"]: {"entry": {
             "selected_date" if b["element"]["type"] == "datepicker" else "value": values[b["block_id"]]}}
             for b in view["blocks"] if b["type"] == "input"}
+        for block in view["blocks"]:
+            if block.get("element", {}).get("type") == "multi_static_select":
+                chosen = values[block["block_id"]].split(", ")
+                entries[block["block_id"]] = {"entry": {"type": "multi_static_select",
+                    "selected_options": [o for o in block["element"]["options"] if o["value"] in chosen]}}
         return self.feed("interactive", {"type": "view_submission", "team": {"id": TEAM},
             "user": {"id": USERS[i]}, "view": dict(view, id="V" + str(self.n), state={"values": entries})})
 
@@ -334,6 +339,67 @@ class SlackFlow(unittest.TestCase):
             self.assertEqual(len(data["polls"][0]["votes"]), 4)
             self.assertEqual(len(data["preferences"]), 4)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM credentials").fetchone()[0], 0)
+
+    def test_share_context_mediation_and_revised_cut(self):
+        self.play_four_person_video_project()
+        pid = self.actor(1).lookup()["project"]
+
+        def form(i):
+            card = self.mention(i, "통합 점검")
+            self.assertEqual(card["user"], USERS[i])
+            with self.actor(i).access(pid) as key:
+                tid = next(r["id"] for r in api.read_team_context(key)["rows"] if r["mine"])
+            return tid, self.click(i, card, f"{tid}번 작업 공유")
+
+        def share(i, view, summary, sources="", target="웹툰", seconds=""):
+            return self.submit(i, view, summary=summary, sources=sources, target=target, seconds=seconds, blocker="")
+
+        art, first = form(1)
+        self.assertIn("본인", share(2, first, "대신 쓰기")["text"])
+        self.assertIn("연락처", share(1, first, "a@example.org")["text"])
+        public = share(1, first, "조장에게 편집이 몰리는 원화")
+        self.assertNotIn("조장에게", public["text"])
+        self.assertNotIn("user", public)
+        self.assertIn("바뀌", share(1, first, "늦게 도착한 원화")["text"])
+        context = self.mention(2, "내 AI 맥락")
+        self.assertEqual(context["user"], USERS[2])
+        self.assertIn("편집이 몰리는 원화", context["text"])
+        self.assertIn("업무 쏠림", context["text"])
+        self.assertIn("내 일", context["text"])
+        self.assertNotIn("해솔", context["text"])
+        movie, edit = form(2)
+        self.assertEqual(edit["blocks"][1]["element"]["type"], "multi_static_select")
+        self.assertIn("공유", share(2, edit, "인트로 작업 중", art+"=v1", "시연 영상", "180")["text"])
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL":"https://pilot.example.org/agent/v1/run",
+                                     "BMA_AGENT_API_KEY":"fake"}), patch("joseonbae.slack_bot.httpx.post") as post:
+            post.return_value.json.return_value = {"outputs":[{"outputs":[{"results":{"message":{"text":"첫 장면의 전환을 확인해요."}}}]}]}
+            answer = self.click(2, self.mention(2, "통합 점검"), "빌더 AI로 검토")
+            self.assertEqual(answer["user"], USERS[2])
+            prompt = post.call_args.kwargs["json"]["input_value"]
+            self.assertIn("인트로 작업 중", prompt)
+            for forbidden in [pid, USERS[1], "project_key", "해솔", "test-bot"]:
+                self.assertNotIn(forbidden, prompt)
+        changed = share(1, form(1)[1], "마지막 컷에서 취합도 분담")
+        self.assertIn("v1 기준", changed["text"])
+        self.assertNotIn("마지막 컷", changed["text"])
+        original = self.click(2, changed, "통합 점검")
+        self.assertIn("담당자", self.click(3, original, "조율안 수락")["text"])
+        self.click(1, original, "조율안 수락")
+        self.submit(2, self.click(2, original, "다른 안 제안"), value="네 번째 컷을 먼저 다시 녹화해요.")
+        self.assertIn("변경", self.click(1, original, "조율안 수락")["text"])
+        new = self.mention(1, "통합 점검")
+        self.assertIn("0/2", new["text"])
+        self.click(1, new, "조율안 수락")
+        self.assertIn("반영 대기", self.click(2, new, "조율안 수락")["text"])
+        self.assertIn("반영 대기", self.mention(2, "통합 점검")["text"])
+        share(2, form(2)[1], "4컷 교체 후 편집", art+"=v2", "시연 영상", "180")
+        with self.actor(2).access(pid) as key:
+            result = api.read_team_context(key)
+            self.assertEqual(result["issues"], [])
+            self.assertEqual(result["shared"], 2)
+            self.assertNotIn("인트로 작업 중", result["prompt"])
+            self.assertIn("4컷 교체 후 편집", result["prompt"])
+            self.assertIn("v2", self.mention(1, "개인 AI")["text"])
 
     def test_adjustment_requires_latest_consent_and_rejects_old_buttons(self):
         start = self.mention(0, "시작 단편 영상")

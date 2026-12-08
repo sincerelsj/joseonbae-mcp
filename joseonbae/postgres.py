@@ -1,6 +1,7 @@
 """PostgreSQL runtime. Schema creation and data migration are operator-only commands."""
 from contextlib import contextmanager
 import os
+from pathlib import Path
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
@@ -19,11 +20,23 @@ def connect(variable):
         host = cfg.get("host", "")
         if not host or not cfg.get("dbname") or not cfg.get("user") or "service" in cfg or "hostaddr" in cfg:
             raise ValueError()
-        opts = dict(autocommit=True, connect_timeout=5, row_factory=dict_row, prepare_threshold=None,
-                    options="-c search_path=pg_catalog,joseonbae -c statement_timeout=15000 -c lock_timeout=5000")
+        opts = dict(autocommit=True, connect_timeout=5, row_factory=dict_row, prepare_threshold=None)
+        supabase = host.endswith(".pooler.supabase.com")
+        if supabase and cfg.get("port", "5432") != "5432":
+            raise ValueError("Supabase Session pooler를 사용하세요.")
         if host not in {"127.0.0.1", "::1"}:
-            opts.update(sslmode="verify-full", sslrootcert=cfg.get("sslrootcert", "system"), gssencmode="disable")
-        return psycopg.connect(url, **opts)
+            root = str(Path(__file__).with_name("supabase-root.crt")) if supabase else "system"
+            opts.update(sslmode="verify-full", sslrootcert=cfg.get("sslrootcert", root), gssencmode="disable")
+        raw = psycopg.connect(url, **opts)
+        try:
+            # Set session options after connecting. Supavisor can reject startup 'options'.
+            raw.execute("SET search_path = pg_catalog, joseonbae")
+            raw.execute("SET statement_timeout = 15000")
+            raw.execute("SET lock_timeout = 5000")
+            return raw
+        except Exception:
+            raw.close()
+            raise
     except (psycopg.Error, ValueError, TypeError):
         # Neither endpoint, password, query text nor failed row should reach Slack or the LLM.
         raise RuntimeError(UNAVAILABLE) from None
