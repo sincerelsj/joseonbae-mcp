@@ -65,7 +65,7 @@ class SlackFlow(unittest.TestCase):
 
     def submit(self, i, view, **values):
         entries = {b["block_id"]: {"entry": {
-            "selected_date" if b["element"]["type"] == "datepicker" else "value": values[b["block_id"]]}}
+            "selected_date" if b["element"]["type"] == "datepicker" else "value": values.get(b["block_id"], b["element"].get("initial_value","")) if b.get("optional") else values[b["block_id"]]}}
             for b in view["blocks"] if b["type"] == "input"}
         for block in view["blocks"]:
             if block.get("element", {}).get("type") == "multi_static_select":
@@ -169,6 +169,32 @@ class SlackFlow(unittest.TestCase):
         with self.assertRaises(ValueError), other_who.access(pid, owner=True):
             pass
 
+    def test_goal_first_meeting_without_poll(self):
+        start = self.mention(0, "시작 회의팀")
+        self.join(start, 0, "윤")
+        self.join(start, 1, "여름")
+        self.submit(0, self.click(0, start, "목표와 기간"), purpose="조별 과제 해결 과정을 보여 준다",
+                    success_criteria="실제 분담 장면 포함", deliverables="시연 영상", submission_format="5분 이내 링크",
+                    start_date="2030-01-01", due_date="2030-01-07", due_time="15:00")
+        self.assertIn("실제 분담", self.mention(1, "팀 목표")["text"])
+        form = self.click(0, self.mention(0, "회의록"), "회의록 작성")
+        recorded = self.submit(0, form, notes="4컷 구성", attendees="윤, 여름", held_at="2030-01-02 10:00",
+                               agenda="장면 선택", decisions="분담 장면 추가", open_questions="자막 색",
+                               actions="윤 | 2030-01-03 14:30 | 원화 확인 | 4컷", next_check_at="2030-01-04 15:30")
+        self.assertIn("분담 초안", recorded["text"])
+        last = self.mention(1, "회의록")
+        self.assertIn("자막 색", last["text"])
+        self.assertIn("14:30", last["text"])
+        self.assertIn("원화 확인", str(self.mention(1, "세부 일정")))
+        self.assertIn("분담 장면 추가", self.mention(1, "내 AI 맥락")["text"])
+        self.assertIn("대표만", self.click(1, self.mention(1, "회의 기록"), "회의록 작성")["text"])
+        self.assertIn("바뀌", self.submit(0, form, notes="오래된 창")["text"])
+        with self.actor(0).access(self.actor(0).lookup()["project"], owner=True) as key:
+            view = store.view(key)
+            self.assertFalse(view["polls"])
+            self.assertEqual(view["draft"]["tasks"][-1]["meeting_id"], view["minutes"][0]["id"])
+            self.assertFalse(view["plan"])
+
     def test_single_person_rehearsal_private_buttons_leave_no_team_or_vote(self):
         card = self.mention(0, "연습")
         self.assertNotIn("user", card)
@@ -195,7 +221,8 @@ class SlackFlow(unittest.TestCase):
         for result in [outline, roles, week, progress, delay, done]:
             self.assertEqual(result["user"], USERS[0])
             self.assertIn("table", [b["type"] for b in result["blocks"]])
-        self.assertEqual(self.click(0, week, "다시 투표해 보기")["user"], USERS[0])
+        self.assertEqual(self.click(0, week, "처음부터 보기")["user"], USERS[0])
+        self.assertIn("통과 기준", self.click(0, card, "큰 계획 보기")["text"])
         self.assertIsNone(self.actor(0).lookup())
         start = self.mention(0, "시작 실제 팀")
         self.join(start, 0, "실제 팀원")

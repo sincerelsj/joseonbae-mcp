@@ -33,7 +33,7 @@ function Fields({ field, brief, save, cancel }) {
       patch.success_criteria = form.get("success_criteria").trim() || null;
     }
     if (field === "video_seconds") patch = {video_seconds: value ? Number(value) : null};
-    if (field === "period") patch = { start_date: form.get("start_date"), due_date: form.get("due_date") };
+    if (field === "period") patch = { start_date: form.get("start_date"), due_date: form.get("due_date"), due_time: form.get("due_time") || null };
     if (field === "members") patch = { members: value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean).map(line=>{
       const [name, ...role] = line.split(/\s*[/／:：]\s*/); return { name: name.trim(), role: role.join(" / ").trim() };
     }) };
@@ -47,7 +47,8 @@ function Fields({ field, brief, save, cancel }) {
   if(field==="presentation_required") return <div className="actions"><button onClick={()=>save({presentation_required:true})}>구두 발표 있음</button><button onClick={()=>save({presentation_required:false})}>슬라이드만 제출</button></div>;
   return <form className="stack" onSubmit={submit}>
     {field === "period" ? <div className="pair"><label>시작일<input required type="date" name="start_date" defaultValue={brief.start_date || ""} onInput={e=>setStart(e.currentTarget.value)} /></label>
-      <label>제출 마감일<input required type="date" name="due_date" min={start ?? brief.start_date} defaultValue={brief.due_date || ""} /></label></div>
+      <label>제출 마감일<input required type="date" name="due_date" min={start ?? brief.start_date} defaultValue={brief.due_date || ""} /></label>
+      <label>제출 시각 · 한국 시간, 선택<input type="time" name="due_time" defaultValue={brief.due_time || ""}/></label></div>
       : <label>{labels[field]}{field === "presentation_minutes"
         ? <input type="number" min="1" max="240" placeholder={placeholders[field]} value={value} onChange={e=>set(e.target.value)} />
         : field === "presentation_date" ? <input type="date" name="presentation_date" min={brief.start_date} defaultValue={initial}/>
@@ -147,9 +148,10 @@ export function Intake({ v, call, ask, onPlan, onTeam }) {
           {ref.source_url&&<a href={ref.source_url} target="_blank" rel="noreferrer">원본 파일 열기 ↗</a>}
           {!own && <ReferenceHints source={ref} brief={b} conflicts={conflicts}/>}</details>)}</div>}
   </section><aside className="card summary"><details open={hasPlan||!q||undefined}><summary>{own?"과제 조건 확인·수정":"과제 조건 확인"}</summary><dl>{summaryFields.map(k=>{
-    const val=k==="period"?[b.start_date,b.due_date].filter(Boolean).join(" ~ "):b[k];
+    const val=k==="period"?[b.start_date,[b.due_date,b.due_time].filter(Boolean).join(" ")].filter(Boolean).join(" ~ "):b[k];
     return <div key={k}><dt>{labels[k]}{own&&<button className="textbutton" aria-label={labels[k]+" 수정"} onClick={()=>setEditing(editing===k?"":k)}>수정</button>}</dt><dd>{val!=null && val!=="" && (!Array.isArray(val)||val.length)?display(val,k):"미정"}</dd>
       {editing===k && <Fields field={k} brief={b} save={save} cancel={()=>setEditing("")}/>}</div>;
-  })}{b.leader&&<div><dt>수락한 조장</dt><dd>{b.leader}</dd></div>}</dl>
+  })}{Object.entries(b.details||{}).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    {b.leader&&<div><dt>수락한 조장</dt><dd>{b.leader}</dd></div>}</dl>
     </details></aside></div>;
 }

@@ -26,7 +26,10 @@ def bullets(items, empty):
 def tasks_text(tasks):
     rows = []
     for t in tasks:
-        details = [t["due"], t["owner"], t["title"], t.get("output") or "결과물 미정", t.get("status") or "제안"]
+        details = [t["due"] + (" " + t["due_time"] if t.get("due_time") else ""), t["owner"], t["title"],
+                   t.get("output") or "결과물 미정", t.get("status") or "제안"]
+        details.extend(f"{label} {t[k]}" for k, label in (("milestone","단계"), ("done_when","완료 기준"),
+                                                          ("meeting_id","회의")) if t.get(k))
         for field, label in (("work_minutes", "실무"), ("coordination_minutes", "조율·취합")):
             if t.get(field) is not None:
                 details.append(f"{label} {t[field]}분")
@@ -59,12 +62,20 @@ def deadlines(state):
     current = plan and plan.get("inputs_id") == stable_id([state["brief"], state["topic"]])
     rows = []
     if state["brief"].get("due_date"):
-        rows.append(("submission", state["brief"]["due_date"], "프로젝트 제출", state["brief"].get("submission_format") or ""))
+        when = state["brief"].get("due_time")
+        rows.append(("submission", state["brief"]["due_date"], "프로젝트 제출" + (" " + when if when else ""),
+                     state["brief"].get("submission_format") or ""))
     if state["brief"].get("presentation_date") and presentation(state["brief"]):
         rows.append(("presentation", state["brief"]["presentation_date"], "구두 발표", state["brief"].get("audience") or ""))
     if current:
-        rows.extend((f"{plan['id']}-{task['id']}", task["due"], f"{task['title']} · {task['owner']}", task.get("output") or "")
+        rows.extend((f"{plan['id']}-{task['id']}", task["due"], f"{task['title']} · {task['owner']}" +
+                     (" " + task["due_time"] if task.get("due_time") else ""), task.get("output") or "")
                     for task in plan["tasks"] if task["status"] != "완료")
+    for item in state["minutes"]:
+        if item.get("next_check_at") and item.get("goal_version") == stable_id([state["brief"], state["topic"]]):
+            when = datetime.fromisoformat(item["next_check_at"]).astimezone(KST)
+            rows.append(("follow-" + item["id"], when.date().isoformat(), "회의 후속 확인 " + when.strftime("%H:%M"),
+                         " / ".join(item.get("open_questions", []))))
     return sorted(rows, key=lambda item: item[1])
 
 
@@ -88,11 +99,19 @@ def calendar_text(state, project_id, rows, meetings, alarms):
             event.add_component(alarm)
         cal.add_component(event)
 
+    plan = state.get("plan") or {}
+    times = {"submission": state["brief"].get("due_time")}
+    times.update({f"{plan['id']}-{t['id']}": t.get("due_time") for t in plan.get("tasks", [])})
+    times.update({"follow-" + m["id"]: datetime.fromisoformat(m["next_check_at"]).astimezone(KST).strftime("%H:%M")
+                  for m in state["minutes"] if m.get("next_check_at")})
     for key, due, title, detail in rows:
         day = date.fromisoformat(due)
         before = day - timedelta(days=1)
         alarm = datetime.combine(before, time(9), KST)
-        if key.startswith("video-day-"):
+        if times.get(key):
+            at = datetime.combine(day, time.fromisoformat(times[key]), KST)
+            add(f"{project_id}-{key}", at, at + timedelta(minutes=15), title, detail, alarm)
+        elif key.startswith("video-day-"):
             clock = time.fromisoformat(state["video_example"]["time"]) if key == "video-day-6" else time(18)
             at = datetime.combine(day, clock, KST)
             add(f"{project_id}-{key}", at, at + timedelta(minutes=15), title, detail, alarm)
@@ -120,6 +139,9 @@ def project_files(state, project_id, alarms=False):
               ("제출 양식", b.get("submission_format")), ("평가 기준", b.get("requirements"))]
     if presentation(b) and b.get("presentation_date"):
         fields.append(("구두 발표일", b["presentation_date"]))
+    if b.get("due_time"):
+        fields.append(("제출 시각(한국)", b["due_time"]))
+    fields.extend(b.get("details", {}).items())
     for label, key in (("사용 대상", "target_user"), ("성공 기준", "success_criteria"), ("영상 길이(초)", "video_seconds")):
         if b.get(key):
             fields.append((label, b[key]))
@@ -151,7 +173,12 @@ def project_files(state, project_id, alarms=False):
     files["02-팀계획/팀계획.md"] = "\n\n".join(team) + "\n"
     minutes = ["# 회의록"]
     for i, item in enumerate(state["minutes"], 1):
-        minutes += [f"## 회의 {i}", item["notes"], "### 결정", bullets(item["decisions"], "기록된 결정 없음"),
+        minutes += [f"## 회의 {i} · {item['id']}", "당시 팀 목표 · " + (item.get("goal") or "미기록")]
+        for field, label in (("held_at","회의 시각"), ("attendees","참석"), ("agenda","안건"),
+                             ("open_questions","미결"), ("next_check_at","다음 확인")):
+            if item.get(field):
+                minutes.append(label + " · " + (" / ".join(item[field]) if isinstance(item[field], list) else item[field]))
+        minutes += [item["notes"], "### 결정", bullets(item["decisions"], "기록된 결정 없음"),
                     "### 후속 업무", tasks_text(item["actions"]) if item["actions"] else "기록된 후속 업무 없음"]
     if not state["minutes"]:
         minutes.append("일시 · 참석자 · 안건\n\n결정한 것\n\n미결 사항\n\n후속 업무 · 담당 · 기한")

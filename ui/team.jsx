@@ -70,9 +70,38 @@ export function Team({v,call,saveFile,initialPart,go,view,ask}) {
       {!!(kind==="조장"?members:v.ideas).length&&<button type="button" onClick={()=>setOptions((kind==="조장"?members:v.ideas).join("\n"))}>후보 불러오기</button>}
       <button className="primary">투표 시작</button></form></details>}
     <VoteList v={v} call={call} polls={v.polls}/></section>
-    <section hidden={part!=="notes"} className="card stack"><h2>회의 기록</h2>{own&&<form className="stack" onSubmit={async e=>{e.preventDefault();if(await call("record_meeting",{notes,decisions:decisions.split("\n").filter(Boolean),actions:[]})){setNotes("");setDecisions("");}}}>
-      <label>회의 내용<textarea required value={notes} onChange={e=>setNotes(e.target.value)}/></label><label>합의한 결정<textarea value={decisions} onChange={e=>setDecisions(e.target.value)} placeholder="결정마다 한 줄"/></label><button>결정 기록</button></form>}
-    {v.minutes.map(m=><details key={m.id}><summary>{m.notes.slice(0,48)}</summary><p className="excerpt">{m.notes}</p>{m.decisions.map((d,i)=><p key={i}>· {d}</p>)}{m.actions.map((a,i)=><p key={i}>{a.owner} · {a.title} · {a.due}</p>)}</details>)}</section>
+    <section hidden={part!=="notes"} className="card stack"><h2>회의 기록</h2>
+    {v.brief.purpose&&<p>팀 목표 · {v.brief.purpose}</p>}
+    {own&&<form className="stack" onSubmit={async e=>{
+      e.preventDefault();
+      const form=e.currentTarget,f=new FormData(form);
+      const lines=k=>String(f.get(k)||"").split("\n").map(x=>x.trim()).filter(Boolean);
+      const when=k=>f.get(k)?f.get(k)+":00+09:00":null;
+      const actions=f.get("action")?[{title:f.get("action"),owner:f.get("owner"),due:f.get("due"),due_time:f.get("clock")||null,output:f.get("output")}]:[];
+      if(await call("record_meeting",{notes,decisions:lines("decisions"),held_at:when("held_at"),next_check_at:when("next_check_at"),
+        attendees:f.getAll("attendees"),agenda:lines("agenda"),open_questions:lines("open_questions"),actions,expected_revision:v.revision})){
+        setNotes("");setDecisions("");form.reset();
+      }
+    }}>
+      <label>회의 요약<textarea required value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2400}/></label>
+      <label>합의한 결정<textarea name="decisions" value={decisions} onChange={e=>setDecisions(e.target.value)} placeholder="결정마다 한 줄"/></label>
+      <details><summary>참석자·안건과 미결 사항</summary>
+        <label>회의 일시 · 한국 시간<input type="datetime-local" name="held_at"/></label>
+        {members.map(m=><label key={m}><input type="checkbox" name="attendees" value={m}/>{m}</label>)}
+        <label>안건<textarea name="agenda"/></label><label>미결 사항<textarea name="open_questions"/></label>
+        <label>다음 확인 · 한국 시간<input type="datetime-local" name="next_check_at"/></label></details>
+      {!!members.length&&!v.intake.next&&<details><summary>후속 업무를 일정 초안에 추가</summary>
+        <label>할 일<input name="action" maxLength={60}/></label>
+        <label>담당<select name="owner"><option value="">팀원 선택</option>{members.map(m=><option key={m}>{m}</option>)}</select></label>
+        <label>기한<input type="date" name="due"/></label><label>한국 시간<input type="time" name="clock"/></label>
+        <label>확인할 결과물<input name="output"/></label></details>}
+      <button>결정 기록</button></form>}
+    {[...v.minutes].reverse().map(m=><details key={m.id}><summary>{m.notes.slice(0,48)}</summary>
+      {m.goal&&<p>회의 당시 목표 · {m.goal}</p>}<p>{m.held_at?.slice(0,16).replace("T"," ")} {m.attendees?.join(", ")}</p>
+      {m.agenda?.map((x,i)=><p key={i}>안건 · {x}</p>)}<p className="excerpt">{m.notes}</p>
+      {m.decisions.map((d,i)=><p key={i}>결정 · {d}</p>)}{m.open_questions?.map((d,i)=><p key={i}>미결 · {d}</p>)}
+      {m.actions.map((a,i)=><p key={i}>{a.owner} · {a.title} · {a.due} {a.due_time}</p>)}
+      {m.next_check_at&&<p>다음 확인 · {m.next_check_at.slice(0,16).replace("T"," ")}</p>}</details>)}</section>
     <div className="stack" hidden={part!=="people"}><div className="actions">{view.ready&&<button onClick={()=>go("plan","load")}>업무량 보기</button>}
       {own&&<button onClick={()=>{setKind("조장");setTitle("조장 후보 추천");setOptions("");setPollDue("");go("team","elect");}}>조장 추천 투표</button>}
       <button onClick={()=>go("team","assist")}>AI에게 초안 맡기기</button></div>

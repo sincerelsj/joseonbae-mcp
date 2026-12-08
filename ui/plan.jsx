@@ -3,21 +3,24 @@ import { deadlineCalendar } from "./calendar.js";
 import { MemberInvites } from "./team.jsx";
 function planMarkdown(v, plan) {
   return ["# " + v.brief.title, v.brief.purpose, "## 제출 조건", plan.submission_format, plan.requirements,
-    "## 역할과 일정", ...plan.tasks.map(t=>"- "+t.due+" · "+t.owner+" · "+t.title+" — "+t.output),
+    "## 역할과 일정", ...plan.tasks.map(t=>"- "+[t.due,t.due_time,t.owner,t.title,t.output,t.done_when].filter(Boolean).join(" · ")),
     ...(plan.slides.length?["## 발표 구성",plan.presentation_date && "구두 발표일 · "+plan.presentation_date,
       ...plan.slides.map(s=>"- "+s.title+" · "+s.speaker+" · "+s.seconds+"초 — "+s.point)]:[])].filter(Boolean).join("\n\n");
 }
 function DraftEditor({plan, members, call, close,revision}) {
   const [baseRevision]=useState(revision);
-  const [tasks,setTasks]=useState(plan.tasks.map(({title,owner,due,output,work_minutes,coordination_minutes})=>({
-    title,owner,due,output,work_minutes,coordination_minutes
-  }))), [slides,setSlides]=useState(plan.slides.map(s=>({...s})));
+  const [tasks,setTasks]=useState(plan.tasks.map(({id,status,...fields})=>fields)), [slides,setSlides]=useState(plan.slides.map(s=>({...s})));
   const change=(list,set,i,k,v)=>set(list.map((x,n)=>i===n?{...x,[k]:v}:x));
   const select=(value,onChange,label)=><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{members.map(n=><option key={n}>{n}</option>)}</select>;
   return <form className="card stack editor" onSubmit={async e=>{e.preventDefault(); if(await call("draft_plan",{tasks,slides:slides.length?slides:null,expected_revision:baseRevision}))close();}}>
     <h2>초안 수정</h2>{tasks.map((t,i)=><fieldset key={i}><legend>업무 {i+1}</legend><label>업무 이름<input required maxLength="60" value={t.title} onChange={e=>change(tasks,setTasks,i,"title",e.target.value)}/></label>
       <div className="pair"><label>담당자{select(t.owner,x=>change(tasks,setTasks,i,"owner",x),"업무 담당자")}</label>
       <label>기한<input required type="date" value={t.due} onChange={e=>change(tasks,setTasks,i,"due",e.target.value)}/></label></div>
+      <details><summary>시각과 완료 기준{t.meeting_id?" · 회의 후속 업무":""}</summary>
+        <label>한국 시간<input type="time" value={t.due_time||""} onChange={e=>change(tasks,setTasks,i,"due_time",e.target.value||undefined)}/></label>
+        <label>단계<input value={t.milestone||""} onChange={e=>change(tasks,setTasks,i,"milestone",e.target.value||undefined)}/></label>
+        <label>완료 기준<input value={t.done_when||""} onChange={e=>change(tasks,setTasks,i,"done_when",e.target.value||undefined)}/></label>
+      </details>
       <label>결과물<input value={t.output} onChange={e=>change(tasks,setTasks,i,"output",e.target.value)}/></label>
       <div className="pair">{[["work_minutes","예상 실무(분)"],["coordination_minutes","예상 조율·취합(분)"]].map(([field,label])=>
         <label key={field}>{label}<input type="number" min="0" step="1" placeholder="미정" value={t[field]??""}
@@ -43,7 +46,7 @@ export function AssignmentReview({v, call, draft}) {
   return <section className="card stack"><h2>{mine ? "내 분담 확인" : "분담안 확인"}</h2>
     {v.preference_conflicts?.length>0 && <p>가용 시간·발표 의사·조정 요청 확인 필요 · {v.preference_conflicts.join(", ")}. 현재 조건으로 맡을 수 있는지 본인이 확인해 주세요.</p>}
     {mine && <>
-      <ul>{draft.tasks.filter(t=>t.owner===v.actor).map((t,i)=><li key={i}>{t.title} · {t.due}</li>)}
+      <ul>{draft.tasks.filter(t=>t.owner===v.actor).map((t,i)=><li key={i}>{[t.title,t.due,t.due_time,t.done_when].filter(Boolean).join(" · ")}</li>)}
         {draft.slides.filter(s=>s.speaker===v.actor).map((s,i)=><li key={"slide-"+i}>발표 · {s.title} · {s.seconds}초</li>)}</ul>
       {!accepted&&<div className="pair">
         <label>희망 업무를 맡았나요?<select value={met} onChange={e=>answer(e.target.value)}><option value="">응답 선택</option><option value="yes">예</option><option value="no">아니요</option></select></label>
@@ -88,7 +91,7 @@ export function Plan({v,call,ask,goIntake,saveFile,onTeam,initialPart,go}) {
       <details><summary>수락을 기다리는 팀원 초대하기</summary><MemberInvites members={v.brief.members.map(m=>m.name)} call={call}/></details>}
     {!draft&&v.plan_outdated&&<div className="suggest">확정 이후 프로젝트 조건이 바뀌었습니다. {own&&<button onClick={()=>call("draft_plan",{})}>현재 조건으로 새 초안 만들기</button>}</div>}
     <div className="tasklist">{plan.tasks.map((t,i)=><div key={i}><div><strong>{t.title}</strong><small>{t.output}</small></div>
-      <span>{t.owner}<small>{t.due}</small></span>{!draft&&<select aria-label={t.title+" 상태"} value={t.status} disabled={!own && v.actor!==t.owner}
+      <span>{t.owner}<small>{t.due} {t.due_time}</small>{t.done_when&&<small>{t.done_when}</small>}</span>{!draft&&<select aria-label={t.title+" 상태"} value={t.status} disabled={v.plan_outdated||(!own && v.actor!==t.owner)}
       onChange={e=>call("set_task_status",{plan_id:plan.id,task_id:t.id,status:e.target.value})}>{["대기","진행 중","완료"].map(x=><option key={x}>{x}</option>)}</select>}</div>)}</div>
     {draft&&own&&<button className="primary" disabled={(v.assignment_members||[]).some(n=>
       plan.reviews?.[n]?.decision==="조정 요청" || ((v.brief.member_review_required || v.preference_conflicts?.includes(n)) && plan.reviews?.[n]?.decision!=="수락"))}

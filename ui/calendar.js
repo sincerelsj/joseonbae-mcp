@@ -25,17 +25,24 @@ export function meetingCalendar(v,slot) {
 
 export function deadlineCalendar(v,plan,remind) {
   const dates = [];
-  if(v.brief.due_date) dates.push({id:"submission",due:v.brief.due_date,title:"프로젝트 제출",description:v.brief.submission_format||""});
+  if(v.brief.due_date) dates.push({id:"submission",due:v.brief.due_date,clock:v.brief.due_time,title:"프로젝트 제출",description:v.brief.submission_format||""});
+  for(const m of v.minutes||[]) {
+    if(m.next_check_at && m.goal_version && m.goal_version===v.alignment?.goal?.version)
+      dates.push({id:"follow-"+m.id,due:m.next_check_at.slice(0,10),clock:m.next_check_at.slice(11,16),
+        title:"회의 후속 확인",description:(m.open_questions||[]).join(" / ")});
+  }
   if(v.presentation && v.brief.presentation_date) dates.push({id:"presentation",due:v.brief.presentation_date,title:"구두 발표",description:v.brief.audience||""});
   if(!v.plan_outdated) {
     for(const task of plan.tasks.filter(t=>t.status!=="완료")) {
-      dates.push({id:plan.id+"-"+task.id,due:task.due,title:task.title+" · "+task.owner,description:task.output});
+      dates.push({id:plan.id+"-"+task.id,due:task.due,clock:task.due_time,title:task.title+" · "+task.owner,description:task.output});
     }
   }
   return serialize(dates.map(item=>{
     const next=new Date(item.due+"T00:00:00Z"); next.setUTCDate(next.getUTCDate()+1);
+    const start=item.clock?Date.parse(item.due+"T"+item.clock+":00+09:00"):null;
     return {uid:v.project_id+"-"+item.id+"@joseonbae", title:item.title,
-      description:item.description, start:day(item.due),end:day(next.toISOString()),productId:"조선배",
+      description:item.description, productId:"조선배",
+      ...(start!==null?{start,end:start+900000,startOutputType:"utc",endOutputType:"utc"}:{start:day(item.due),end:day(next.toISOString())}),
       ...(remind?{alarms:[{action:"display",description:item.title+" 하루 전",trigger:{days:1,before:true}}]}:{})};
   }));
 }

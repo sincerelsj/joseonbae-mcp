@@ -77,6 +77,9 @@ def _install(pg, role, identity):
         identity, sql.Literal(postgres.VERSION), sql.Literal(role)))
     pg.execute(sql.SQL("REVOKE ALL ON storage_status FROM PUBLIC"))
     pg.execute(sql.SQL("GRANT SELECT ON storage_status TO {}").format(name))
+    # All views use the caller's existing project scope. No independent copy of team data.
+    source = Path(__file__).with_name("project_views.sql").read_text(encoding="utf-8")
+    pg.execute(source.replace("TO jb_runtime;", "TO " + name.as_string() + ";"))
 
 
 def _fingerprint(rows):

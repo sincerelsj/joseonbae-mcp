@@ -17,6 +17,7 @@ from . import slack_cards as cards, slack_bot as bot, slack_room, store
 
 LOG = logging.getLogger(__name__)
 COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "ask", "목표": "brief",
+            "팀 목표": "goal", "팀 기준": "goal", "회의록": "notes", "회의 기록": "minutes", "회의록 작성": "minutes",
             "계획": "outline", "큰 계획": "outline", "일정": "schedule", "분담": "draft", "세부 일정": "schedule",
             "진행": "status", "진행 관리": "status", "브레인스토밍": "ask",
             "자료": "source", "내 할 일": "tasks", "내일정": "tasks",
@@ -200,7 +201,7 @@ class Listener:
             elif op == "source" or (op == "ask" and rest):
                 values = {"value": rest}
             elif op in bot.FORM_ACTIONS:
-                label = {"join": "참여하기", "ask": "질문 열기", "prefs": "내 역할", "brief": "목표와 기간"}[op]
+                label = {"join": "참여하기", "ask": "질문 열기", "prefs": "내 역할", "brief": "목표와 기간", "minutes": "회의록 작성"}[op]
                 return cards.card(label, "아래 버튼을 누르면 입력창이 열려요.", [(label, op, pid)]), True
             else:
                 values = None
@@ -215,6 +216,9 @@ class Listener:
                     op = "invite"
                 if op in bot.OWNER_ACTIONS and room["creator"] != who.user:
                     raise ValueError("대표만 열 수 있어요.")
+                if op == "minutes":
+                    with who.access(args[0], owner=True) as key:
+                        args = [args[0], store.view(key)["revision"]]
                 if op == "brief":
                     with who.access(args[0], owner=True) as key:
                         v = store.view(key)

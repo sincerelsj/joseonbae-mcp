@@ -89,6 +89,48 @@ class PostgresFlow(unittest.TestCase):
         os.environ.update(JOSEONBAE_STORAGE="postgres", JOSEONBAE_STORE_ID=result["store_id"],
                           JOSEONBAE_PG_URL=self.url, JOSEONBAE_REQUIRE_EXISTING_DB=str(int(bool(result["projects"]))))
 
+    def test_goal_minutes_schedule_views_respect_project_scope(self):
+        from datetime import datetime
+        from joseonbae import pg_admin, server
+        from joseonbae.workflow import Brief, Task
+        self.switch(pg_admin.provision("jb_runtime"))
+        a = store.create(Brief(title="웹툰", purpose="협업 문제를 해결한다", team_size=2, members="윤,여름",
+            due_date="2030-01-07T06:00Z", start_date="2030-01-01", reference_status="none",
+            success_criteria="분담 화면", deliverables="웹툰,시연 영상", submission_format="영상 링크",
+            details={"컷 수": 6}))
+        b = store.create(Brief(title="다른 팀", purpose="다른 목표", members="다른 사람"))
+        server.add_idea(a, "쟁점")
+        server.record_meeting(a, "새 원화", ["원화 교체"], [Task(title="대사", owner="윤", due="2030-01-04 11:30",
+            done_when="6컷 전부 확인")], attendees=["윤"], agenda=["초안"], open_questions=["색"],
+            next_check_at=datetime.fromisoformat("2030-01-05T10:00:00+09:00"))
+        v = store.view(a)
+        mid = v["minutes"][0]["id"]
+        server.approve_plan(a, v["draft"]["id"])
+        member = store.redeem(server.issue_invite(a, "윤")["invite_code"])
+        ctx = server.read_team_context(member)
+        task = next(r for r in ctx["rows"] if r["mine"])
+        server.share_work_update(member, ctx["basis"], task["id"], 0, "공유한 원화", target="웹툰")
+        with store.room(a) as room:
+            con = room.con
+            for name in ("project_goals", "team_members", "team_ideas", "meeting_minutes", "meeting_actions",
+                         "project_tasks", "project_schedule", "shared_work", "project_outputs"):
+                rows = con.execute("SELECT * FROM " + name).fetchall()
+                self.assertEqual({r["project_id"] for r in rows}, {room.pid}, name)
+            self.assertTrue(con.execute("SELECT matches_plan FROM shared_work").fetchone()["matches_plan"])
+            self.assertEqual(con.execute("SELECT count(*) AS n FROM project_tasks WHERE meeting_id=? AND matches_goal", (mid,)).fetchone()["n"], 1)
+            schedule = con.execute("SELECT * FROM project_schedule").fetchall()
+            self.assertEqual({x["kind"] for x in schedule}, {"task","submission","follow_up"})
+            self.assertEqual(str(next(x["due_kst"] for x in schedule if x["kind"]=="submission")), "15:00:00")
+        with store.room(b) as room:
+            self.assertEqual(room.con.execute("SELECT * FROM meeting_minutes").fetchall(), [])
+            self.assertEqual(room.con.execute("SELECT * FROM shared_work").fetchall(), [])
+        with closing(store.db()) as con, store.transaction(con):
+            self.assertEqual(con.execute("SELECT * FROM project_goals").fetchall(), [])
+        server.update_brief(a, Brief(purpose="바뀐 목표"))
+        with store.room(a) as room:
+            self.assertFalse(room.con.execute("SELECT matches_plan FROM shared_work").fetchone()["matches_plan"])
+            self.assertFalse(room.con.execute("SELECT matches_goal FROM project_tasks").fetchone()["matches_goal"])
+
     def test_one_week_video_team_continues_from_approved_schedule(self):
         from joseonbae import pg_admin, server
         from test_slack_socket import SlackFlow

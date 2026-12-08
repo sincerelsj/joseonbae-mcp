@@ -144,6 +144,7 @@ class Identity:
                 refs.append(ref)
             merge_brief(state, fields)
             state["brief"]["reference_status"] = "provided"
+            store.stamp_state(state)
             con.execute("UPDATE projects SET state=?, revision=revision+1 WHERE id=?",
                         (json.dumps(state, ensure_ascii=False), pid))
         return pid
@@ -195,6 +196,7 @@ class Identity:
                 actor = value.strip()
                 members = [*state["brief"]["members"], Member(name=actor)]
                 merge_brief(state, Brief(members=members))
+                store.stamp_state(state)
                 con.execute("UPDATE projects SET state=?,revision=revision+1 WHERE id=?",
                             (json.dumps(state, ensure_ascii=False), pid))
             if con.execute("SELECT 1 FROM slack_members WHERE project=? AND actor=?", (pid, actor)).fetchone():

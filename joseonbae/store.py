@@ -101,6 +101,13 @@ def new_key(con, pid, kind, actor):
     return token
 
 
+def stamp_state(state):
+    from .alignment import basis
+    from .workflow import stable_id
+    state["goal_version"] = stable_id([state["brief"], state["topic"]])
+    state["active_basis"] = basis(state)
+
+
 def insert_project(con, initial=None):
     from .workflow import merge_brief
     pid = secrets.token_hex(7)
@@ -108,6 +115,7 @@ def insert_project(con, initial=None):
     state = fresh_project()
     if initial:
         merge_brief(state, initial)
+    stamp_state(state)
     con.execute("INSERT INTO projects VALUES (?,0,?)", (pid, json.dumps(state, ensure_ascii=False)))
     return pid
 
@@ -187,6 +195,8 @@ def room(key, *, write=False, expected=None):
             if write:
                 after = json.dumps(state, ensure_ascii=False)
                 if after != before:
+                    stamp_state(state)
+                    after = json.dumps(state, ensure_ascii=False)
                     con.execute("UPDATE projects SET revision=revision+1,state=? WHERE id=?", (after, record.pid))
                 for name in old_roster - set(names(state)):
                     con.execute("DELETE FROM credentials WHERE project=? AND actor=? AND kind!='owner'", (record.pid, name))

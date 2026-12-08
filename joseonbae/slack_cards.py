@@ -127,8 +127,8 @@ def welcome(pid, linked=False):
     how = "대표가 따로 보낸 내 초대 코드" if linked else "팀에서 부를 이름"
     return card("조선배 · 팀원부터 만나요", f"대표도 한 명씩 ‘참여하기’를 눌러 {how}를 입력해 주세요.\n"
                 "팀에 공유할 내용만 적어 주세요. 채널의 일반 대화는 읽지 않아요.\n"
-                "다 모였으면 대표가 첫 질문을 열어 주세요. 다시 보려면 ‘조선배’를 멘션하고 현황을 입력하세요.",
-                [("참여하기", "join", pid), ("첫 질문", "ask", pid), ("목표와 기간", "brief", pid)])
+                "정해진 목표가 있으면 바로 입력하세요. 의견이 더 필요할 때만 첫 질문을 열어 보세요.",
+                [("참여하기", "join", pid), ("목표와 기간", "brief", pid), ("첫 질문", "ask", pid)])
 
 
 def question(pid, item):
@@ -141,9 +141,9 @@ def question(pid, item):
 def ideas(pid, item):
     options = list(dict.fromkeys(item["answers"].values()))
     lines = [f"{i}. {v}" for i, v in enumerate(options, 1)]
-    actions = [("다시 묻기", "ask", pid)]
+    actions = [("목표와 기간", "brief", pid), ("큰 계획", "outline", pid), ("다시 묻기", "ask", pid)]
     if 2 <= len(options) <= 20 and item["kind"] == "아이디어":
-        actions.insert(0, ("투표 열기 · 24시간", "poll", pid, item["id"]))
+        actions.append(("투표 열기 · 24시간", "poll", pid, item["id"]))
     body = "\n".join(lines) or "아직 받은 의견이 없어요."
     if len(options) > 20:
         body += "\n후보를 20개 이하로 좁힌 뒤 새 질문을 열어 주세요."
@@ -177,7 +177,7 @@ def plan(pid, view):
     result = card(title, "\n".join(labels), actions)
     if len(item["tasks"]) <= 35:
         columns = ["업무", "담당", "기한"] + ([] if draft else ["진행"])
-        rows = [[f"{i}. {t['title']}", t["owner"], t["due"][5:]] + ([] if draft else [t["status"]])
+        rows = [[f"{i}. {t['title']}", t["owner"], t["due"][5:] + (" " + t["due_time"] if t.get("due_time") else "")] + ([] if draft else [t["status"]])
                 for i, t in enumerate(item["tasks"], 1)]
         notes = labels[len(rows):]
         if not draft:
@@ -191,6 +191,12 @@ def plan(pid, view):
 
 def modal(op, channel, args, initial=None):
     fields = {
+        "minutes": ("회의록 남기기", [("notes", "팀에 공유할 회의 요약", 1800),
+                    ("held_at", "회의 일시 · YYYY-MM-DD HH:MM", 25), ("attendees", "참석자 별칭 · 쉼표로 구분", 400),
+                    ("agenda", "안건 · 한 줄에 하나", 700), ("decisions", "합의한 결정 · 한 줄에 하나", 1000),
+                    ("open_questions", "아직 정하지 못한 것 · 한 줄에 하나", 700),
+                    ("actions", "후속 업무 · 담당 | YYYY-MM-DD HH:MM | 할 일 | 결과물", 1200),
+                    ("next_check_at", "다음 확인 · YYYY-MM-DD HH:MM (한국 시간)", 25)]),
         "join": ("팀에 참여하기", [("value", "팀에서 부를 이름", 20)]),
         "invite": ("기존 팀에 참여하기", [("value", "나만 받은 일회용 초대 코드", 80)]),
         "link": ("빌더 팀 연결하기", [("value", "대표용 연결 코드 · 채널에 쓰지 마세요", 80)]),
@@ -207,7 +213,9 @@ def modal(op, channel, args, initial=None):
         "swap": ("담당 변경", [("task", "초안의 업무 번호", 3), ("owner", "새 담당자의 팀 별칭", 60)]),
         "brief": ("목표와 기간 정하기", [("purpose", "목표", 360), ("deliverables", "산출물 · 쉼표로 구분", 250),
                                      ("submission_format", "제출 형식 · 분량", 250),
-                                     ("start_date", "시작일", 0), ("due_date", "제출일", 0)]),
+                                     ("start_date", "시작일", 0), ("due_date", "제출일", 0),
+                                     ("due_time", "제출 시각 · HH:MM (한국 시간)", 5),
+                                     ("success_criteria", "무엇을 확인하면 성공인가요?", 400)]),
     }
     title, specs = fields[op]
     blocks = []
@@ -215,6 +223,11 @@ def modal(op, channel, args, initial=None):
         element = {"type": "plain_text_input", "action_id": "entry", "max_length": limit} if limit else {
             "type": "datepicker", "action_id": "entry"}
         value = (initial or {}).get(name)
+        if op == "minutes" and name in ("notes", "agenda", "decisions", "actions", "open_questions"):
+            element["multiline"] = True
+        if op == "brief" and limit and isinstance(value, str) and len(value) > limit:
+            element["max_length"] = min(3000, len(value))
+            element["multiline"] = True
         choices = (initial or {}).get("choices", [])
         if op == "share" and name == "sources" and 0 < len(choices) <= 100:
             label = "실제로 참고한 작업과 버전"
@@ -227,7 +240,8 @@ def modal(op, channel, args, initial=None):
         elif value:
             element["initial_value" if limit else "initial_date"] = ", ".join(value) if isinstance(value, list) else value
         blocks.append({"type": "input", "block_id": name, "label": plain(label), "element": element})
-        if op == "share" and name != "summary":
+        if ((op == "share" and name != "summary") or (op == "minutes" and name != "notes") or
+                (op == "brief" and name in ("due_time", "success_criteria"))):
             blocks[-1]["optional"] = True
     submit = {"link": "연결", "share": "팀에 공유", "counter": "대안 제안"}.get(op, "저장")
     return {"type": "modal", "callback_id": "jb_" + op, "private_metadata": json.dumps([channel, *args]),

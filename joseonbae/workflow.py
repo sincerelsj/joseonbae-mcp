@@ -27,6 +27,68 @@ class Member(Input):
     role: Short = ""
 
 
+Clock = Annotated[str, StringConstraints(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
+
+
+def split_when(data, field):
+    if not isinstance(data, dict):
+        return data
+    data = dict(data)
+    value = data.get(field)
+    if isinstance(value, str):
+        text = value.strip()
+        kr = re.fullmatch(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일(?:\s*(오전|오후)?\s*(\d{1,2})시(?:\s*(\d{1,2})분)?)?", text)
+        if kr:
+            y, m, d, part, hour, minute = kr.groups()
+            text = date(int(y), int(m), int(d)).isoformat()
+            if hour:
+                h = int(hour)
+                if part:
+                    if not 1 <= h <= 12:
+                        raise ValueError("오전·오후 시각을 확인해 주세요.")
+                    h = h % 12 + (12 if part == "오후" else 0)
+                text += f"T{h:02d}:{int(minute or 0):02d}"
+            data[field] = text
+        if re.match(r"^\d{4}-\d\d-\d\d[T ]\d", text):
+            value = datetime.fromisoformat(text.removesuffix(" KST"))
+    if isinstance(value, datetime):
+        local = value.astimezone(KST) if value.tzinfo else value
+        if local.second or local.microsecond:
+            raise ValueError("마감은 분 단위로 알려 주세요.")
+        at = local.strftime("%H:%M")
+        if data.get("due_time") and data["due_time"] != at:
+            raise ValueError("마감 시각이 서로 달라요. 한국 시간으로 확인해 주세요.")
+        data[field], data["due_time"] = local.date(), at
+    return data
+
+
+def pieces(value):
+    return [x.strip() for x in re.split(r"[,，;\n]+", value) if x.strip()] if isinstance(value, str) else value
+
+
+def roster_input(value):
+    if isinstance(value, dict):
+        return [value] if "name" in value else [{"name": k, "role": v} for k, v in value.items()]
+    rows = pieces(value)
+    if not isinstance(rows, list):
+        return rows
+    out = []
+    for row in rows:
+        if isinstance(row, str):
+            parts = re.split(r"\s*[:：/／|\t]\s*", row.strip().strip("|"), maxsplit=1)
+            if parts[0].strip() in ("이름", "팀원", "별칭") and len(parts) == 2 and "역할" in parts[1]:
+                continue
+            if re.fullmatch(r"[\s:|-]+", row):
+                continue
+            row = {"name": parts[0].strip()}
+            if len(parts) > 1:
+                row["role"] = parts[1].strip()
+        out.append(row)
+    if rows and not out:
+        raise ValueError("명단에서 팀원 이름을 확인해 주세요.")
+    return out
+
+
 class RolePreferences(Input):
     strengths: Short = ""
     preferred: Short = ""
@@ -43,6 +105,10 @@ class Brief(Input):
     video_seconds: int | None = Field(default=None, ge=5, le=7200, description="제출 영상 길이(초)")
     start_date: date | None = None
     due_date: date | None = None
+    due_time: Clock | None = Field(default=None, description="제출 시각 HH:MM 한국 시간")
+    team_size: int | None = Field(default=None, ge=1, le=40, description="인원만 알 때 사용")
+    details: dict[Name, Short | None] | None = Field(default=None, max_length=24,
+        description="과제별 추가 조건. 보낸 항목만 변경하고 null로 해당 항목을 지움")
     presentation_date: date | None = Field(default=None, description="확인한 구두 발표 날짜. 제출 마감과 따로 저장")
     deliverables: list[Name] | None = Field(default=None, max_length=20)
     submission_format: Long | None = None
@@ -52,6 +118,30 @@ class Brief(Input):
     audience: Short | None = None
     reference_status: Literal["none", "ask"] | None = None
     member_review_required: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def flexible_fields(cls, value):
+        data = split_when(value, "due_date")
+        if not isinstance(data, dict):
+            return data
+        if "members" in data:
+            data["members"] = roster_input(data["members"])
+        if "deliverables" in data:
+            data["deliverables"] = pieces(data["deliverables"])
+        if isinstance(data.get("details"), dict):
+            extra = {}
+            for name, item in data["details"].items():
+                label = str(name).strip()
+                if label in extra or re.search(r"(?i)api[-_ ]?key|password|token|secret|access_key|project_key|invite_code|비밀번호|토큰|접근 키|인증 키", label):
+                    raise ValueError("중복 항목이나 인증 정보는 팀 조건에서 빼 주세요.")
+                if isinstance(item, (int, float, bool)):
+                    item = str(item)
+                if isinstance(item, str) and (not item.strip() or re.search(r"(?i)pk_prod_|xox[baprs]-|sk-[a-z0-9_-]{12}|postgres(?:ql)?://|xapp-|bearer\s+", item)):
+                    raise ValueError("빈 값이나 인증 정보는 팀 조건에서 빼 주세요.")
+                extra[label] = item
+            data["details"] = extra
+        return data
 
     @model_validator(mode="after")
     def distinct_members(self):
@@ -65,9 +155,19 @@ class Task(Input):
     title: Name
     owner: Name
     due: date
+    due_time: Clock | None = None
+    milestone: Short | None = Field(default=None, description="단계 또는 중간 산출물")
+    done_when: Short | None = Field(default=None, description="팀이 정한 완료 기준")
+    meeting_id: Name | None = Field(default=None, description="후속 업무의 원래 회의 식별자")
     output: Short = ""
     work_minutes: int | None = Field(default=None, ge=0, description="예상 실무 시간(분). 미정이면 생략")
     coordination_minutes: int | None = Field(default=None, ge=0, description="공지·조율·취합 등 예상 관리 시간(분). 없으면 0")
+
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_deadline(cls, value):
+        return split_when(value, "due")
 
 
 class Slide(Input):
@@ -151,12 +251,24 @@ def merge_brief(state, patch: Brief):
     if changes.get("members") is None:
         changes.pop("members", None)
     else:
-        changes["members"] = [member.model_dump(mode="json") for member in patch.members]
+        saved = {m["name"]: m.get("role", "") for m in state["brief"]["members"]}
+        changes["members"] = [{"name": m.name, "role": m.role if "role" in m.model_fields_set
+                               else saved.get(m.name, "")} for m in patch.members]
+    extra = changes.pop("details", None)
+    if extra:
+        combined = {k: v for k, v in (state["brief"].get("details", {}) | extra).items() if v is not None}
+        if len(combined) > 24:
+            raise ValueError("과제별 조건을 24개 이내로 묶어 주세요.")
+        changes["details"] = combined
     if changes.get("deliverables") is None:
         changes.pop("deliverables", None)
     if changes.get("reference_status") is None or state["references"]:
         changes.pop("reference_status", None)
     b = state["brief"] | changes
+    if b.get("team_size") and b["team_size"] < len(b["members"]):
+        raise ValueError("명단이 예상 인원보다 많아요. 전체 인원을 같이 확인해 주세요.")
+    if b.get("due_time") and not b.get("due_date"):
+        raise ValueError("마감 시각과 함께 날짜를 알려 주세요.")
     if b.get("due_date") and b.get("start_date") and b["due_date"] < b["start_date"]:
         raise ValueError("마감일이 시작일보다 빠릅니다.")
     if presentation(b) and b.get("presentation_date") and b.get("start_date") and b["presentation_date"] < b["start_date"]:
@@ -270,6 +382,10 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
     for t in tasks:
         if t["owner"] not in roster or not b["start_date"] <= t["due"] <= last_deadline.isoformat():
             raise ValueError("각 업무에는 등록된 팀원과 프로젝트 기간 안의 기한이 필요합니다.")
+        if t.get("meeting_id") and not any(m["id"] == t["meeting_id"] for m in state["minutes"]):
+            raise ValueError("이 팀 회의록에서 후속 업무의 출처를 확인해 주세요.")
+        if t["due"] == b["due_date"] and b.get("due_time") and (t.get("due_time") or "") > b["due_time"]:
+            raise ValueError("마감일의 업무 시각이 제출 시각보다 늦습니다.")
     slides = []
     if oral:
         minutes = b.get("presentation_minutes") or 5
@@ -386,10 +502,12 @@ def approve(state, draft_id):
     waiting = [n for n in required if responses.get(n, {}).get("decision") != "수락"]
     if waiting:
         raise ValueError("현재 초안에 당사자 수락이 필요합니다. 확인 대기 · " + ", ".join(waiting))
-    old_tasks = {(t["title"], t["owner"], t["due"], t["output"]): t for t in (state.get("plan") or {}).get("tasks", [])}
+    def identity(task):
+        return tuple(task.get(k) for k in ("title", "owner", "due", "due_time", "output", "milestone", "done_when", "meeting_id"))
+    old_tasks = {identity(t): t for t in (state.get("plan") or {}).get("tasks", [])}
     tasks = []
     for i, t in enumerate(draft["tasks"], start=1):
-        old = old_tasks.get((t["title"], t["owner"], t["due"], t["output"]), {})
+        old = old_tasks.get(identity(t), {})
         tasks.append(t | {"id": str(i), "status": old.get("status", "대기")})
     if state.get("alignment") and (state.get("plan") or {}).get("id") != draft_id:
         state["alignment_epoch"] = state.get("alignment_epoch", 0) + 1

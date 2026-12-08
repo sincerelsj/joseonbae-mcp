@@ -114,6 +114,31 @@ class TransportTests(unittest.TestCase):
             with self.subTest(run=run):
                 asyncio.run(check())
 
+    def test_goal_meeting_and_schedule_over_mcp(self):
+        async def check():
+            async with streamablehttp_client(origin + "/mcp") as (rx, tx, _):
+                async with ClientSession(rx, tx) as session:
+                    await session.initialize()
+                    async def call(name, **args):
+                        reply = await session.call_tool(name, args)
+                        self.assertFalse(reply.isError, name + " 입력 확인")
+                        return reply.structuredContent or json.loads(reply.content[0].text)
+                    v = await call("create_project", initial={"title":"시연", "members":["윤","여름"],
+                        "purpose":"분담 과정을 보여 준다", "due_date":"2030-01-07T15:00:00+09:00",
+                        "start_date":"2030-01-01", "reference_status":"none", "deliverables":"영상, 웹툰",
+                        "submission_format":"5분 이내 링크", "details":{"자막":"한국어"}})
+                    key = v["project_key"]
+                    ctx = await call("read_team_context", project_key=key)
+                    self.assertIn("15:00",ctx["prompt"])
+                    await call("record_meeting", project_key=key, notes="웹툰 검토", attendees=["윤","여름"],
+                        decisions=["4컷 수정"], open_questions=["첫 장면 대사"], expected_revision=ctx["revision"],
+                        actions=[{"title":"원화 검토","owner":"윤","due":"2030-01-04T16:00:00+09:00"}])
+                    ctx = await call("read_team_context", project_key=key)
+                    self.assertEqual(ctx["schedule"][-1]["due_time"], "16:00")
+                    self.assertIn("4컷 수정",ctx["prompt"])
+                    self.assertEqual(ctx["plan_state"], "수락 전 초안")
+        asyncio.run(check())
+
     def test_streamable_http_widget_text_fallback_and_api_key(self):
         async def check(origin):
             async with streamablehttp_client(origin+"/mcp",headers={"X-API-Key":"test-api-key"}) as (rx,tx,_):
