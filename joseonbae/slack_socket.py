@@ -103,11 +103,20 @@ class Listener:
             LOG.warning("Slack event could not be completed (%s)", type(exc).__name__)
 
     def respond(self, web, who, trigger, op, args, values):
-        room = who.lookup()
+        if op == "practice":
+            if args not in (["start"], ["workload"], ["files"], ["roles"], ["week"]):
+                raise ValueError("새 연습 카드에서 선택해 주세요.")
+            return bot.practice(args[0]), True
         if op == "mention":
             cmd = values["value"]
             word, _, rest = cmd.partition(" ")
             rest = rest.strip()
+            if word == "연습":
+                if rest:
+                    return bot.practice("consult", rest), True
+                return bot.practice(), False
+        room = who.lookup()
+        if op == "mention":
             if cmd in ("개인 AI", "내 AI", "Claude", "ChatGPT"):
                 return cards.card("개인 AI로 이어가기", bot.PERSONAL), True
             if cmd == "알림":
@@ -168,6 +177,7 @@ class Runtime:
     def __init__(self, api):
         self.api = api
         self.client = None
+        self.stage = "not_started"
         self.stop = Event()
 
     def connected(self):
@@ -177,18 +187,23 @@ class Runtime:
         # The SDK handles reconnects once a socket is established. Retry initial failures separately.
         while not self.stop.is_set():
             try:
+                self.stage = "bot_auth"
                 web = WebClient(token=os.environ["SLACK_BOT_TOKEN"], timeout=6, retry_handlers=[])
                 info = web.auth_test()
                 team = info["team_id"]
                 if team != os.environ["SLACK_TEAM_ID"]:
+                    self.stage = "workspace_mismatch"
                     LOG.error("Slack workspace mismatch. Socket Mode disabled.")
                     return
+                self.stage = "socket_connect"
                 self.client = SocketModeClient(app_token=os.environ["SLACK_APP_TOKEN"], web_client=web)
                 listener = Listener(self.api, team, os.environ["SLACK_CHANNEL_ID"], info["user_id"])
                 self.client.socket_mode_request_listeners.append(listener)
                 self.client.connect()
+                self.stage = "socket_started"
                 self.stop.wait()
             except Exception as exc:
+                self.stage += "_failed"
                 LOG.warning("Slack initial connection failed (%s)", type(exc).__name__)
             finally:
                 if self.client:

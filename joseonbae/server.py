@@ -319,7 +319,9 @@ def export_production(project_key: str, expected_revision: int,
 @tool(read=True, widget=False)
 def slack_team_status() -> dict:
     """빌더의 Slack 팀방 연결 상태를 확인합니다. 메시지·계정·토큰은 조회하지 않습니다."""
-    return {"configured": slack_room.enabled(), "connected": slack_runtime.connected(),
+    connected = slack_runtime.connected()
+    return {"configured": slack_room.enabled(), "connected": connected,
+            "stage": "connected" if connected else slack_runtime.stage,
             "agent_configured": bool(os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY")),
             "personal": "개인 Claude 또는 ChatGPT에서 Slack을 연결하거나 팀이 공유한 요약만 붙여넣으세요."}
 

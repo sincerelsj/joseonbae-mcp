@@ -71,6 +71,62 @@ class SlackFlow(unittest.TestCase):
     def join(self, start, i, name):
         return self.submit(i, self.click(i, start, "참여하기"), value=name)
 
+    def test_single_person_rehearsal_private_buttons_leave_no_team_or_vote(self):
+        card = self.mention(0, "연습")
+        self.assertNotIn("user", card)
+        self.assertIn("가상 팀원", card["text"])
+        first = self.click(0, card, "1번 · 업무 쏠림")
+        self.assertEqual(first["user"], USERS[0])
+        self.assertIn("1번 3표 · 2번 1표", first["text"])
+        second = self.click(0, card, "2번 · 파일 혼선")
+        self.assertIn("1번 2표 · 2번 2표", second["text"])
+        self.assertIn("동률", second["text"])
+        roles = self.click(0, second, "역할 예시")
+        self.assertIn("해솔", roles["text"])
+        week = self.click(0, roles, "일주일 일정")
+        self.assertIn("7일차", week["text"])
+        self.assertIn("알림은 등록되지", week["text"])
+        self.assertEqual(self.click(0, week, "다시 투표해 보기")["user"], USERS[0])
+        self.assertIsNone(self.actor(0).lookup())
+        start = self.mention(0, "시작 실제 팀")
+        self.join(start, 0, "실제 팀원")
+        with self.actor(0).access(self.actor(0).lookup()["project"], owner=True) as key:
+            before = store.view(key)
+            self.click(0, card, "2번 · 파일 혼선")
+            with patch.object(slack_bot, "consult", return_value="먼저 한 컷을 골라요.") as consult:
+                response = self.mention(0, "연습 영상 도입은 어떻게 해?")
+                self.assertEqual(response["user"], USERS[0])
+                self.assertIn("먼저 한 컷", response["text"])
+                self.assertNotIn("실제 팀", str(consult.call_args))
+            self.assertEqual(store.view(key)["revision"], before["revision"])
+            self.assertEqual(store.view(key)["polls"], [])
+
+    def test_real_ballot_tie_vote_change_consent_and_final_totals(self):
+        start = self.mention(0, "시작 웹툰 첫 장면")
+        for i, name in enumerate(["하늘", "윤", "여름", "해솔"]):
+            self.join(start, i, name)
+        q = self.mention(0, "질문 웹툰의 첫 장면을 무엇으로 할까요?")
+        for i in range(4):
+            self.submit(i, self.click(i, q, "내 의견 남기기"), value=["업무 쏠림", "파일 혼선"][i % 2])
+        ideas = self.click(0, q, "의견 모으기")
+        poll = self.click(0, ideas, "투표 열기 · 24시간")
+        self.assertIn("이미", self.click(0, ideas, "투표 열기 · 24시간")["text"])
+        self.click(0, poll, "2번")
+        for i, label in enumerate(["1번", "1번", "2번", "2번"]):
+            self.click(i, poll, label)
+        tie = self.click(0, poll, "결과 확정")
+        self.assertIn("동률", tie["text"])
+        self.assertEqual(tie["text"].count("2표"), 2)
+        self.assertIn("대표", self.click(2, tie, "합의한 2번")["text"])
+        with self.actor(0).access(self.actor(0).lookup()["project"], owner=True) as key:
+            self.assertFalse(store.view(key)["polls"][0]["closed"])
+            result = self.click(0, tie, "합의한 2번")
+            self.assertIn("투표 결과\n파일 혼선", result["text"])
+            self.assertEqual(result["text"].count("2표"), 2)
+            self.assertEqual(store.view(key)["polls"][0]["total"], 4)
+            self.assertEqual(store.view(key)["topic"], "파일 혼선")
+            self.assertIn("이미", self.click(1, poll, "2번")["text"])
+
     def test_four_people_comic_to_video_in_one_channel(self):
         start = self.mention(0, "시작 웹툰으로 시작하는 팀플 시연 영상")
         for i, actor in enumerate(["하늘", "윤", "여름", "해솔"]):
@@ -213,6 +269,8 @@ class SlackFlow(unittest.TestCase):
 
     def test_socket_transport_and_manifest(self):
         manifest = json.loads((Path(__file__).parents[1] / "builder/slack-manifest.json").read_text(encoding="utf8"))
+        self.assertEqual(manifest["display_information"]["name"], "조선배")
+        self.assertEqual(manifest["features"]["bot_user"]["display_name"], "joseonbae")
         self.assertEqual(set(manifest["oauth_config"]["scopes"]["bot"]), {"app_mentions:read", "chat:write"})
         self.assertEqual(manifest["settings"]["event_subscriptions"]["bot_events"], ["app_mention"])
         self.assertTrue(manifest["settings"]["socket_mode_enabled"])
@@ -228,3 +286,16 @@ class SlackFlow(unittest.TestCase):
             socket.return_value.connect.assert_called_once()
             socket.return_value.close.assert_called_once()
             socket.return_value.socket_mode_request_listeners.append.assert_called_once()
+
+    def test_wrong_workspace_fails_closed_without_token_in_status(self):
+        runtime = slack_socket.Runtime(api)
+        with patch.object(api, "slack_runtime", runtime), patch.object(slack_socket, "WebClient") as web, \
+             patch.object(slack_socket, "SocketModeClient") as socket, self.assertLogs(slack_socket.LOG, "ERROR"):
+            web.return_value.auth_test.return_value = {"team_id": "T99999999", "user_id": BOT}
+            runtime.serve()
+            status = api.slack_team_status()
+            self.assertFalse(status["connected"])
+            self.assertEqual(status["stage"], "workspace_mismatch")
+            for private in [TEAM, CHANNEL, BOT, "test-app", "test-bot"]:
+                self.assertNotIn(private, str(status))
+            socket.assert_not_called()
