@@ -18,8 +18,18 @@ def enabled():
         re.fullmatch(r"T[A-Z0-9]{8,15}", os.environ["SLACK_TEAM_ID"]))
 
 
-def setup(con):
-    con.executescript("""
+def allowed_channels(primary):
+    """Explicit opt-in only. No discovery, wildcard or new workspace authorization."""
+    extra = os.getenv("SLACK_EXTRA_CHANNEL_IDS", "").strip()
+    if not extra:
+        return (primary,)
+    additional = [item.strip() for item in extra.split(",")]
+    if len(additional) > 20 or not all(re.fullmatch(r"[CG][A-Z0-9]{8,15}", item) for item in additional):
+        raise ValueError("추가 채널은 최대 20개의 Slack 채널 ID만 쉼표로 구분해 주세요.")
+    return tuple(dict.fromkeys([primary, *additional]))
+
+
+SLACK_SCHEMA = """
         CREATE TABLE IF NOT EXISTS slack_rooms (
             team TEXT NOT NULL, channel TEXT NOT NULL, project TEXT NOT NULL UNIQUE REFERENCES projects(id),
             creator TEXT NOT NULL, invite_only INTEGER NOT NULL, PRIMARY KEY(team,channel)
@@ -30,27 +40,32 @@ def setup(con):
         );
         CREATE TABLE IF NOT EXISTS slack_links (
             project TEXT PRIMARY KEY REFERENCES projects(id), hash TEXT UNIQUE NOT NULL,
-            channel TEXT NOT NULL, expires REAL NOT NULL
+            channel TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL
         );
         CREATE TABLE IF NOT EXISTS slack_receipts (
-            hash TEXT PRIMARY KEY, received REAL NOT NULL
+            hash TEXT PRIMARY KEY, received DOUBLE PRECISION NOT NULL
         );
-    """)
+    """
+
+
+def setup(con):
+    if hasattr(con, "executescript"):
+        con.executescript(SLACK_SCHEMA)
 
 
 @contextmanager
 def transaction():
-    with closing(store.db()) as con, con:
+    with closing(store.db()) as con:
         setup(con)
-        con.execute("BEGIN IMMEDIATE")
-        yield con
+        with store.transaction(con):
+            yield con
 
 
 def first_delivery(identity):
     with transaction() as con:
         now = time.time()
         con.execute("DELETE FROM slack_receipts WHERE received < ?", (now - 86400,))
-        return bool(con.execute("INSERT OR IGNORE INTO slack_receipts VALUES (?,?)",
+        return bool(con.execute("INSERT INTO slack_receipts VALUES (?,?) ON CONFLICT(hash) DO NOTHING",
                                 (store.digest(identity), now)).rowcount)
 
 
@@ -66,9 +81,13 @@ def prepare_link(key):
     channel = os.environ["SLACK_CHANNEL_ID"]
     code = secrets.token_urlsafe(18)
     with transaction() as con:
-        if con.execute("SELECT 1 FROM slack_rooms WHERE channel=? OR project=?", (channel, pid)).fetchone():
+        team = os.environ["SLACK_TEAM_ID"]
+        store.bind(con, team=team, channel=channel, project=pid)
+        if con.execute("SELECT 1 FROM slack_rooms WHERE (team=? AND channel=?) OR project=?",
+                       (team, channel, pid)).fetchone():
             raise ValueError("이미 연결된 채널 또는 프로젝트예요. 다른 팀으로 덮어쓸 수 없어요.")
-        con.execute("INSERT OR REPLACE INTO slack_links VALUES (?,?,?,?)",
+        con.execute("""INSERT INTO slack_links VALUES (?,?,?,?) ON CONFLICT(project) DO UPDATE
+                       SET hash=excluded.hash,channel=excluded.channel,expires=excluded.expires""",
                     (pid, store.digest(code), channel, time.time() + 600))
     return {"channel": channel, "link_code": code, "expires_in_minutes": 10,
             "instruction": "대표 본인의 Slack에서 @조선배 연결 → 비공개 입력창에만 입력하세요. 채널에 코드를 게시하지 마세요."}
@@ -81,12 +100,53 @@ class Identity:
     user: str
 
     def _room(self, con):
-        return con.execute("SELECT * FROM slack_rooms WHERE team=? AND channel=?",
-                           (self.team, self.channel)).fetchone()
+        store.bind(con, team=self.team, channel=self.channel)
+        row = con.execute("SELECT * FROM slack_rooms WHERE team=? AND channel=?",
+                          (self.team, self.channel)).fetchone()
+        if row:
+            store.bind(con, project=row["project"])
+        return row
 
     def lookup(self):
         with transaction() as con:
             return self._room(con)
+
+    def save_contest(self, args, fields):
+        """Commit the confirmed brief, the canonical reference and any new room together."""
+        from . import video_example
+        from datetime import datetime
+        from .workflow import KST
+        pid, version, due, at, limit, label = args
+        if (not isinstance(limit, int) or limit <= 0 or
+                label not in {"공식 페이지", "공식 요강 저장본 · 2026.12.07 확인"}):
+            raise ValueError("요강을 다시 확인해 주세요.")
+        deadline = datetime.fromisoformat(f"{due}T{at}").replace(tzinfo=KST)
+        if datetime.now(KST) >= deadline:
+            raise ValueError("이미 마감된 요강이에요. 새 공지를 확인해 주세요.")
+        ref = video_example.notice_reference(dict(due=due, time=at, limit=limit), label)
+        with transaction() as con:
+            room = self._room(con)
+            if (room["project"] if room else "") != pid:
+                raise ValueError("채널의 팀이 바뀌었어요. 기존 팀을 확인하세요.")
+            if room:
+                if room["creator"] != self.user:
+                    raise ValueError("대표만 조건을 저장할 수 있어요.")
+            else:
+                pid = store.insert_project(con, Brief(title=video_example.TITLE, member_review_required=True))
+                con.execute("INSERT INTO slack_rooms VALUES (?,?,?,?,0)", (self.team, self.channel, pid, self.user))
+            state = json.loads(store.locked(con, "SELECT state FROM projects WHERE id=?", (pid,))["state"])
+            if room and store.brief_version(state) != version:
+                raise ValueError(store.REVISION_CONFLICT)
+            refs = state["references"]
+            if not any(item["id"] == ref["id"] for item in refs):
+                if len(refs) >= 30:
+                    raise ValueError("이 프로젝트는 자료 30개까지 보관합니다.")
+                refs.append(ref)
+            merge_brief(state, fields)
+            state["brief"]["reference_status"] = "provided"
+            con.execute("UPDATE projects SET state=?, revision=revision+1 WHERE id=?",
+                        (json.dumps(state, ensure_ascii=False), pid))
+        return pid
 
     def start(self, title="", code=None):
         with transaction() as con:
@@ -98,11 +158,13 @@ class Identity:
             if code is None:
                 pid = store.insert_project(con, Brief(title=title or "우리 팀 프로젝트", member_review_required=True))
             else:
-                row = con.execute("SELECT project FROM slack_links WHERE hash=? AND channel=? AND expires>?",
-                                  (store.digest(code), self.channel, time.time())).fetchone()
+                store.bind(con, credential=store.digest(code))
+                row = store.locked(con, "SELECT project FROM slack_links WHERE hash=? AND channel=? AND expires>?",
+                                   (store.digest(code), self.channel, time.time()))
                 if not row:
                     raise ValueError("연결 코드가 만료됐거나 채널이 달라요. 빌더에서 새 코드를 요청하세요.")
                 pid = row["project"]
+                store.bind(con, project=pid)
                 con.execute("DELETE FROM slack_links WHERE project=?", (pid,))
             con.execute("INSERT INTO slack_rooms VALUES (?,?,?,?,?)",
                         (self.team, self.channel, pid, self.user, int(code is not None)))
@@ -117,10 +179,10 @@ class Identity:
                                    (pid, self.user)).fetchone()
             if existing:
                 return existing["actor"]
-            state = json.loads(con.execute("SELECT state FROM projects WHERE id=?", (pid,)).fetchone()[0])
+            state = json.loads(store.locked(con, "SELECT state FROM projects WHERE id=?", (pid,))["state"])
             if room["invite_only"]:
-                invite = con.execute("SELECT actor FROM credentials WHERE hash=? AND project=? AND kind='invite'",
-                                     (store.digest(value), pid)).fetchone()
+                invite = store.locked(con, "SELECT actor FROM credentials WHERE hash=? AND project=? AND kind='invite'",
+                                      (store.digest(value), pid))
                 if not invite or invite["actor"] not in names(state):
                     raise ValueError("본인에게 발급된 일회용 초대 코드를 확인하세요.")
                 actor = invite["actor"]
@@ -160,5 +222,6 @@ class Identity:
         try:
             yield key
         finally:
-            with closing(store.db()) as con:
+            with closing(store.db()) as con, store.transaction(con):
+                store.bind(con, credential=store.digest(key))
                 con.execute("DELETE FROM credentials WHERE hash=?", (store.digest(key),))

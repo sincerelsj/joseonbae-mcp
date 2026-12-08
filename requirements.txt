@@ -9,3 +9,5 @@ defusedxml>=0.7.1,<1
 google-auth[requests]>=2.26,<3
 icalendar>=6.3,<8
 slack-sdk==3.49.0
+psycopg[binary]==3.3.9
+cryptography==49.0.0

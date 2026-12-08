@@ -1,5 +1,30 @@
 import { useEffect, useRef, useState } from "react";
+import { noticeFor } from "./contest.js";
 import { boards, connectors, localRecord, modes, nextDate, periods, personalCalendar, requestText, scheduleIssue } from "./personal.js";
+
+function ShareIdea({idea}){
+  const [line,setLine]=useState(idea);
+  const [status,report]=useState("");
+  const field=useRef(null);
+  const value=line.trim(), length=Array.from(value).length;
+  const sensitive=/(?:https?:\/\/|[\w.+-]+@[\w.-]+\.|(?:xox[baprs]|xapp|sk)-\S+|[A-Za-z0-9_-]{24,})/i.test(value);
+  async function copy(){
+    try{
+      await navigator.clipboard.writeText(value);
+      report("이 한 줄만 복사했어요. 팀에 아직 제출되지 않았어요.");
+    }catch{
+      field.current?.focus();field.current?.select();
+      report("선택한 한 줄을 Ctrl+C 또는 ⌘C로 복사하세요.");
+    }
+  }
+  return <section className="kick-summary stack">
+    <label>Slack에 가져갈 한 줄<input ref={field} value={line} onChange={e=>{setLine(e.target.value);report("");}}/></label>
+    <small>{length} / 60자{length>60?" · 60자 이내로 줄여 주세요.":sensitive?" · 링크, 이메일, 키를 지워 주세요.":""}</small>
+    <div className="actions"><button type="button" className="primary" disabled={!length||length>60||sensitive} onClick={copy}>이 의견만 복사</button></div>
+    {status&&<small role="status">{status}</small>}
+    <small>조선배가 있는 Slack 채널에서 질문의 ‘내 의견 남기기’에 붙여 넣고 제출하세요. 질문이 보이지 않으면 @joseonbae 현황을 보내세요. 투표는 따로 열려요.</small>
+  </section>;
+}
 
 export function Personal({initial="",startMode=modes[0],bridge={},standalone=false,project,schedule=false}) {
   const [mode,setMode]=useState(startMode), [edited,setBrief]=useState(null);
@@ -7,7 +32,7 @@ export function Personal({initial="",startMode=modes[0],bridge={},standalone=fal
   const [notes,setNotes]=useState(""), [decisions,setDecisions]=useState(""), [candidates,setCandidates]=useState(""), [pick,setPick]=useState("");
   const [selected,setBoard]=useState(boards[0]),[service,setService]=useState("Slack");
   const [personalApp,setPersonalApp]=useState("Claude");
-  const assistant=mode===modes[4]?personalApp:"Claude";
+  const assistant=mode===modes[4]||mode===modes[1]?personalApp:"Claude";
   const [period,setPeriod]=useState("평일"),[time,setTime]=useState("09:00"),[date,setDate]=useState(()=>nextDate("평일","09:00"));
   const [status,report]=useState(""),[pending,setPending]=useState(false);
   const preview=useRef(null);
@@ -16,7 +41,8 @@ export function Personal({initial="",startMode=modes[0],bridge={},standalone=fal
   const chosen=ideas.includes(pick)?pick:"";
   const available=boards.filter((b,i)=>!project||(i!==1||project.talk)&&(i!==3||project.video));
   const board=available.includes(selected)?selected:available[0];
-  const options={mode,brief,notes,decisions,ideas,chosen,board,period,time,date,service,assistant};
+  const notice=noticeFor(brief);
+  const options={mode,brief:notice||brief,notes,decisions,ideas,chosen,board,period,time,date,service,assistant};
   const issue=mode===modes[3]?scheduleIssue(options):"";
   const text=issue||requestText(options);
   const [destination,url]=assistant==="ChatGPT"?["ChatGPT 열기","https://chatgpt.com/"]:
@@ -54,6 +80,7 @@ export function Personal({initial="",startMode=modes[0],bridge={},standalone=fal
       <button key={m} aria-pressed={mode===m} onClick={()=>{setMode(m);report("");}}>{m}</button>)}</div>
     <div className="columns"><section className="card stack">
       <label>과제 요약<textarea rows={4} maxLength={3000} value={brief} onChange={e=>setBrief(e.target.value)} placeholder="예) 조선배 시연 영상 · 4명 · 12월 11일까지 영상 링크 제출"/></label>
+      {notice&&<div className="kick-summary" role="status">{notice.split("\n").slice(0,3).map(l=><p key={l}>{l}</p>)}<p>저장본을 개인 기록과 요청문에 반영했어요. 최신 공지를 확인하세요.</p></div>}
       {edited!==null&&initial&&edited!==initial&&<button className="textbutton" onClick={()=>setBrief(null)}>현재 과제 요약으로 되돌리기</button>}
       {mode===modes[0]&&<>
         <h3>첫 회의 · 20분</h3>
@@ -63,11 +90,12 @@ export function Personal({initial="",startMode=modes[0],bridge={},standalone=fal
         {bridge.saveFile&&<button disabled={pending} onClick={()=>perform("record")}>회의록 받기</button>}
       </>}
       {mode===modes[1]&&<>
-        <h3>각자 3분 동안 생각해 보세요</h3>
-        <p>예산이 없다면 어떻게 할까요? 하루 안에 시험할 방법은요? 가장 불편한 한 단계만 줄인다면요?</p>
+        <h3>팀에 제안할 한 가지를 골라 보세요</h3>
+        <p>팀 질문을 과제 요약에 넣고 아래에서 개인 AI와 생각해 보세요. 이미 후보가 있으면 바로 적어도 돼요.</p>
         <label>아이디어를 한 줄에 하나씩<textarea rows={5} value={candidates} onChange={e=>setCandidates(e.target.value)} placeholder={"팀 대화로 시작하기\n빠진 제출물을 먼저 보여 주기"}/></label>
         <small>후보 {ideas.length}개 · 개인적으로 먼저 검토할 안을 고르세요. 팀 투표에는 반영되지 않아요.</small>
         {ideas.map(s=><button key={s} aria-pressed={chosen===s} onClick={()=>{setPick(s===chosen?"":s);report("");}}>{s}</button>)}
+        {chosen&&<ShareIdea key={chosen} idea={chosen}/>}
         {bridge.saveFile&&<button disabled={pending||!ideas.length} onClick={()=>perform("record")}>아이디어 비교표 받기</button>}
       </>}
       {mode===modes[2]&&<>
@@ -97,7 +125,9 @@ export function Personal({initial="",startMode=modes[0],bridge={},standalone=fal
         <small>조직 정책에 따라 도구가 제한될 수 있어요. 연결을 건너뛰면 복사한 초안을 직접 사용하세요. 비밀번호·API 키는 입력하지 마세요.</small>
       </>}
     </section>
-    <section className="card stack"><details key={mode} className="prompt-box" open={!project||mode===modes[2]||mode===modes[4]||undefined}><summary>{mode===modes[3]?"Claude에서 반복 실행하기":"내 "+assistant+"에서 계속하기"}</summary><div className="stack">
+    <section className="card stack">
+      {mode===modes[1]&&<label>함께 생각할 개인 AI<select aria-label="개인 AI" value={personalApp} onChange={e=>setPersonalApp(e.target.value)}><option>Claude</option><option>ChatGPT</option></select></label>}
+      <details key={mode} className="prompt-box" open={!project||mode===modes[2]||mode===modes[4]||undefined}><summary>{mode===modes[3]?"Claude에서 반복 실행하기":"내 "+assistant+"에서 계속하기"}</summary><div className="stack">
       <small>이름·연락처·비공개 링크를 지우고 확인하세요. 직접 전달할 때까지 이 화면에서 입력한 내용은 외부로 보내지 않아요.</small>
       <textarea aria-label={assistant+" 요청문"} readOnly ref={preview} rows={12} value={text} onFocus={e=>e.target.select()}/>
       <div className="actions">
@@ -105,7 +135,7 @@ export function Personal({initial="",startMode=modes[0],bridge={},standalone=fal
         <button className={bridge.ask&&assistant==="Claude"?"":"primary"} disabled={pending||!!issue} onClick={()=>perform("copy")}>요청문 복사</button>
         {bridge.saveFile&&<button disabled={pending||!!issue} onClick={()=>perform("save")}>요청문 받기</button>}
       </div>
-      {(!bridge.ask||mode===modes[3]||mode===modes[4])&&<div className="stack">
+      {(!bridge.ask||assistant==="ChatGPT"||mode===modes[3]||mode===modes[4])&&<div className="stack">
         {bridge.openLink?<button disabled={pending} onClick={()=>perform("open")}>{destination} ↗</button>:
           <a href={url} target="_blank" rel="noopener noreferrer">{destination} ↗</a>}
         <small>{mode===modes[4]?"연결 후 새 대화로 돌아와 요청문을 붙여넣으세요.":mode===modes[3]?"새 예약 작업에 요청문을 붙이고 다음 실행을 확인하세요.":"새 대화에 요청문을 붙여넣으세요."} 링크에는 과제 정보가 들어가지 않아요.</small>

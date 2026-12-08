@@ -238,6 +238,12 @@ details[open]>summary {margin-bottom:9px}
 .personal-shell {max-width:970px;padding:0 28px 38px;margin:auto}
 .personal-shell .top {padding-inline:0;margin-bottom:26px}
 .kickoff {max-width:590px;margin:0 auto}
+.practice-entry {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:24px;padding:14px 16px;background:var(--soft);border-radius:8px;font-size:14px}
+.practice-entry button {background:white}
+.kick-options button[aria-pressed=true] {background:var(--soft);font-weight:650}
+.kickoff .agenda {margin:0;padding:0;list-style:none}
+.kickoff .agenda li {display:grid;grid-template-columns:44px 1fr;column-gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
+.kickoff .agenda li b {color:var(--muted);font-weight:600}
 .kickoff h2 {font-size:21px;letter-spacing:-.045em}
 .kickoff .sectionline {min-height:30px}
 .kickoff .sectionline .quiet {padding:4px 0;font-size:13px}

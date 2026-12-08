@@ -81,7 +81,7 @@ export function requestText({mode,brief,notes,decisions,ideas,chosen,board,perio
   } else if(mode===modes[1]){
     if(ideas.length) input.push("팀 후보\n"+ideas.join("\n"));
     if(chosen) input.push("개인 검토 후보 · "+chosen);
-    task="각자 3분 동안 하나씩 생각할 질문을 먼저 줘. 기존 후보는 보존하고 서로 다른 접근 3개를 추가로 제안해 줘. 효과·난이도·이번 주에 해 볼 검증으로 비교하고 개인 선호를 팀 투표나 합의로 해석하지 마.";
+    task="먼저 내가 겪은 경험을 한 가지 물어봐. 이미 후보가 있으면 바로 비교해 줘. 기존 후보는 보존하고 서로 다른 접근 3개를 효과·난이도·이번 주에 해 볼 검증으로 비교해 줘. 내가 고른 뒤에는 Slack ‘내 의견 남기기’에 붙일 60자 이내 한 줄만 따로 줘. 전송하지 말고 개인 선호를 팀 투표나 합의로 해석하지 마.";
   } else if(mode===modes[2]){
     if(decisions.trim()) input.push("결정\n"+decisions.trim());
     if(ideas.length) input.push("후보\n"+ideas.join("\n"));

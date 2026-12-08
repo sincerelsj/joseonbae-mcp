@@ -323,7 +323,8 @@ def slack_team_status() -> dict:
     return {"configured": slack_room.enabled(), "connected": connected,
             "stage": "connected" if connected else slack_runtime.stage,
             "agent_configured": bool(os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY")),
-            "personal": "개인 Claude 또는 ChatGPT에서 Slack을 연결하거나 팀이 공유한 요약만 붙여넣으세요."}
+            "personal": "팀 투표·역할 수락에는 개인 AI 연결이 필요 없습니다. 개인 Claude·ChatGPT에서 채널을 참고할 때만 직접 승인하세요.",
+            "access": "빌더 운영 주소는 API용입니다. 다른 Slack 워크스페이스에 설치하려면 관리자와 운영자 준비가 필요합니다."}
 
 
 @tool(widget=False)
@@ -812,8 +813,29 @@ async def starter_download(request):
     return Response(content, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="joseonbae-starter.zip"'})
 
 
+@mcp.custom_route("/slack/install", methods=["GET"])
+async def slack_install(request):
+    from . import slack_oauth
+    return slack_oauth.install()
+
+
+@mcp.custom_route("/slack/oauth/callback", methods=["GET"])
+async def slack_callback(request):
+    from starlette.concurrency import run_in_threadpool
+    from . import slack_oauth
+    return await run_in_threadpool(slack_oauth.callback, request)
+
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health(request):
+    try:
+        if os.getenv("JOSEONBAE_SLACK_OAUTH") == "1":
+            from .slack_oauth import settings
+            settings()
+        if store.backend() == "postgres" or os.getenv("JOSEONBAE_REQUIRE_EXISTING_DB") == "1":
+            store.db().close()
+    except Exception:
+        return JSONResponse({"ok": False, "storage": "unavailable"}, status_code=503)
     return JSONResponse({"ok": (ROOT / "build" / "project-room.html").is_file()})
 
 
@@ -824,6 +846,8 @@ app.router.lifespan_context = slack_runtime.lifespan(app.router.lifespan_context
 
 async def authenticate(request, call_next):
     key = os.getenv("JOSEONBAE_API_KEY")
+    if request.url.path.rstrip("/") == "/mcp" and not key and os.getenv("JOSEONBAE_SLACK_OAUTH") == "1":
+        return JSONResponse({"error": "운영 인증 설정을 확인하세요."}, status_code=503)
     if key and request.url.path.rstrip("/") == "/mcp":
         supplied = request.headers.get("x-api-key", "")
         if not hmac.compare_digest(supplied.encode(), key.encode()):
@@ -835,4 +859,5 @@ app.add_middleware(BaseHTTPMiddleware, dispatch=authenticate)
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "7841")))
+    uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "7841")),
+                access_log=os.getenv("JOSEONBAE_SLACK_OAUTH") != "1")

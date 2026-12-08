@@ -13,6 +13,17 @@ from .workflow import (KST, assignment_members, checklist, fresh_project, meetin
 
 REVISION_CONFLICT = "다른 변경이 먼저 저장됐습니다. 새로고침해 최신 내용을 확인해 주세요."
 
+CORE_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY, revision BIGINT NOT NULL CHECK (revision>=0), state TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS credentials (
+        hash TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+        kind TEXT NOT NULL, actor TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS credentials_project ON credentials(project);
+"""
+
 
 def brief_version(state):
     """Track the conditions and decisions that editing the brief could replace."""
@@ -20,22 +31,64 @@ def brief_version(state):
                       [ref["id"] for ref in state["references"]], state.get("member_review_started", False)])
 
 
+def database_path():
+    return Path(os.environ.get("JOSEONBAE_DB", "data/projects.sqlite3"))
+
+
+def backend():
+    selected = os.getenv("JOSEONBAE_STORAGE", "sqlite").strip().lower()
+    if selected == "sqlite" and ("JOSEONBAE_PG_URL" in os.environ or "JOSEONBAE_STORE_ID" in os.environ):
+        raise RuntimeError("PostgreSQL 설정이 있습니다. JOSEONBAE_STORAGE를 확인하세요.")
+    if selected not in {"sqlite", "postgres"}:
+        raise RuntimeError("저장소 종류를 확인하세요.")
+    return selected
+
+
 def db():
-    path = Path(os.environ.get("JOSEONBAE_DB", "data/projects.sqlite3"))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, timeout=8, isolation_level=None)
+    if backend() == "postgres":
+        from .postgres import connect_runtime
+        return connect_runtime()
+    path = database_path()
+    if os.environ.get("JOSEONBAE_REQUIRE_EXISTING_DB") == "1":
+        # Fail closed if a replacement container has lost the populated volume.
+        # mode=rw prevents a missing file being recreated between checking and opening.
+        con = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True, timeout=8, isolation_level=None)
+        try:
+            if not con.execute("SELECT 1 FROM projects LIMIT 1").fetchone():
+                raise RuntimeError("기존 프로젝트를 찾지 못했습니다. 저장소 연결과 복구본을 확인하세요.")
+        except Exception:
+            con.close()
+            raise
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(path, timeout=8, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
-    con.executescript("""
-        CREATE TABLE IF NOT EXISTS projects (
-            id TEXT PRIMARY KEY, revision INTEGER NOT NULL, state TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS credentials (
-            hash TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
-            kind TEXT NOT NULL, actor TEXT NOT NULL
-        );
-    """)
+    con.executescript(CORE_SCHEMA)
     return con
+
+
+@contextmanager
+def transaction(con, *, write=True):
+    if isinstance(con, sqlite3.Connection):
+        with con:
+            con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield
+    else:
+        with con.transaction():
+            yield
+
+
+def bind(con, **scope):
+    """Set transaction-local PostgreSQL access scope from authenticated identifiers only."""
+    if not isinstance(con, sqlite3.Connection):
+        con.bind(**scope)
+
+
+def locked(con, sql, params):
+    if not isinstance(con, sqlite3.Connection):
+        sql += " FOR UPDATE"
+    return con.execute(sql, params).fetchone()
 
 
 def digest(token):
@@ -51,6 +104,7 @@ def new_key(con, pid, kind, actor):
 def insert_project(con, initial=None):
     from .workflow import merge_brief
     pid = secrets.token_hex(7)
+    bind(con, project=pid)
     state = fresh_project()
     if initial:
         merge_brief(state, initial)
@@ -61,8 +115,7 @@ def insert_project(con, initial=None):
 def create(initial=None):
     con = db()
     try:
-        with con:
-            con.execute("BEGIN IMMEDIATE")
+        with transaction(con):
             pid = insert_project(con, initial)
             return new_key(con, pid, "owner", "대표")
     finally:
@@ -72,11 +125,12 @@ def create(initial=None):
 def redeem(code):
     con = db()
     try:
-        with con:
-            con.execute("BEGIN IMMEDIATE")
-            row = con.execute("SELECT * FROM credentials WHERE hash=? AND kind='invite'", (digest(code),)).fetchone()
+        with transaction(con):
+            bind(con, credential=digest(code))
+            row = locked(con, "SELECT * FROM credentials WHERE hash=? AND kind='invite'", (digest(code),))
             if not row:
                 raise ValueError("사용할 수 없는 초대 코드입니다. 팀 대표에게 새 코드를 요청해 주세요.")
+            bind(con, project=row["project"])
             con.execute("DELETE FROM credentials WHERE hash=?", (row["hash"],))
             return new_key(con, row["project"], "member", row["actor"])
     finally:
@@ -85,7 +139,7 @@ def redeem(code):
 
 @dataclass
 class Room:
-    con: sqlite3.Connection
+    con: object
     pid: str
     role: str
     actor: str
@@ -107,11 +161,18 @@ def room(key, *, write=False, expected=None):
         raise ValueError("프로젝트 접근 키를 확인해 주세요.")
     con = db()
     try:
-        with con:
-            con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            row = con.execute("""SELECT p.id,p.revision,p.state,c.kind,c.actor FROM projects p
-                                JOIN credentials c ON c.project=p.id WHERE c.hash=? AND c.kind!='invite'""",
-                              (digest(key),)).fetchone()
+        with transaction(con, write=write):
+            token_hash = digest(key)
+            bind(con, credential=token_hash)
+            credential = con.execute("SELECT project FROM credentials WHERE hash=? AND kind!='invite'",
+                                     (token_hash,)).fetchone()
+            if not credential:
+                raise ValueError("접근할 수 없는 프로젝트입니다.")
+            bind(con, project=credential["project"])
+            query = """SELECT p.id,p.revision,p.state,c.kind,c.actor FROM projects p
+                       JOIN credentials c ON c.project=p.id WHERE c.hash=? AND c.kind!='invite' AND p.id=?"""
+            args = (token_hash, credential["project"])
+            row = locked(con, query, args) if write else con.execute(query, args).fetchone()
             if not row:
                 raise ValueError("접근할 수 없는 프로젝트입니다.")
             if expected is not None and expected != row["revision"]:

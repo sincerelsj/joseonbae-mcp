@@ -134,7 +134,8 @@ def welcome(pid, linked=False):
 def question(pid, item):
     return card(item["question"], f"{len(item['answers'])}명 응답 · 마치기 전까지 내 답을 바꿀 수 있어요. "
                 "입력한 내용은 팀 기록에 저장되고 의견을 모으면 채널에도 보여요.",
-                [("내 의견 남기기", "reply", pid, item["id"]), ("의견 모으기", "collect", pid, item["id"])])
+                [("내 의견 남기기", "reply", pid, item["id"]), ("개인 AI로 준비", "personal", pid, item["id"]),
+                 ("의견 모으기", "collect", pid, item["id"])])
 
 
 def ideas(pid, item):

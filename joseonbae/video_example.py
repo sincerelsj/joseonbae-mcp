@@ -114,12 +114,17 @@ async def official_reference():
             raise ValueError("공식 공지에서 변경된 조건이 보여요. 최신 요강 PDF로 확인해 주세요.")
         facts = cached
     label = "공식 페이지" if live else "공식 요강 저장본 · 2026.12.07 확인"
+    return notice_reference(facts, label), facts
+
+
+def notice_reference(facts, label):
+    """Rebuild the same reference when the Slack user confirms a preview."""
     # Keep only the three relevant facts. Avoid importing unrelated deadlines or page instructions.
     summary = (f"2026 비 마이 에이전트 공모전\n작품 제출 마감 {facts['due']} {facts['time']} (한국 시간)\n"
                f"시연 영상 링크 · {facts['limit']}초 이내\n실제 사용 과정과 결과를 담습니다.")
     ref = reference(label, text=summary)
     ref["source_url"] = OFFICIAL
-    return ref, facts
+    return ref
 
 
 async def source(url="", pdf_base64="", filename="요강.pdf"):

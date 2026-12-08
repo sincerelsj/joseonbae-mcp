@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "joseonbae-personal",
   "display_name": "조선배 · 내 팀플",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "팀원과 자료를 차례로 확인하고, 개인 Claude 채팅에서 아이디어·역할·일정과 Slack 기록 검토를 시작합니다.",
   "author": {"name": "전설의 조선배"},
   "server": {

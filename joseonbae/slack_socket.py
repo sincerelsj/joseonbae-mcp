@@ -25,11 +25,15 @@ COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "
 def decode(req, team, channel, bot_id):
     """Accept only signed-in Slack members of the configured, non-shared channel."""
     body = req.payload
+    channels = (channel,) if isinstance(channel, str) else channel
+    if body.get("is_ext_shared_channel"):
+        return
     if req.type == "events_api":
         ev = body.get("event") or {}
+        channel = ev.get("channel")
         if (ev.get("type") != "app_mention" or ev.get("bot_id") or ev.get("subtype")
                 or body.get("is_ext_shared_channel") or body.get("team_id") != team
-                or ev.get("team", team) != team or ev.get("channel") != channel
+                or ev.get("team", team) != team or channel not in channels
                 or not body.get("event_id")):
             return
         text = ev.get("text", "")
@@ -46,7 +50,8 @@ def decode(req, team, channel, bot_id):
         if (body.get("team") or {}).get("id") != team or actor.get("team_id", team) != team:
             return
         if body["type"] == "block_actions":
-            if (body.get("channel") or {}).get("id") != channel:
+            channel = (body.get("channel") or {}).get("id")
+            if channel not in channels:
                 return
             item = body["actions"][0]
             match = re.fullmatch(r"jb_([a-z]+)_\d+", item["action_id"])
@@ -59,8 +64,9 @@ def decode(req, team, channel, bot_id):
             if not view.get("callback_id", "").startswith("jb_"):
                 return
             target, *args = json.loads(view["private_metadata"])
-            if target != channel:
+            if target not in channels:
                 return
+            channel = target
             values = {name: (field["entry"].get("value") or field["entry"].get("selected_date") or "").strip()
                       for name, field in view["state"]["values"].items()}
             data = (view["callback_id"][3:], args, values)
@@ -81,14 +87,25 @@ class Listener:
         # Slack expects an ACK within 3 seconds, before DB, Agent or Web API work.
         client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
         try:
-            incoming = decode(req, self.team, self.channel, self.bot_id)
+            team = (req.payload.get("team") or {}).get("id") if req.type == "interactive" else req.payload.get("team_id")
+            if team == self.team:
+                web = client.web_client
+                incoming = decode(req, self.team, self.channel, self.bot_id)
+            elif team and os.getenv("JOSEONBAE_SLACK_OAUTH") == "1":
+                from .slack_oauth import route
+                resolved = route(req, team, decode)
+                if not resolved:
+                    return
+                web, incoming = resolved
+            else:
+                return
             if not incoming:
                 return
             who, message_id, data = incoming
             if not slack_room.first_delivery(message_id):
                 return
             try:
-                response = self.respond(client.web_client, who, req.payload.get("trigger_id"), *data)
+                response = self.respond(web, who, req.payload.get("trigger_id"), *data)
             except ValidationError:
                 response = (cards.card("입력 확인", "중복되는 이름, 분량과 날짜를 확인하고 다시 입력해 주세요."), True)
             except ValueError as exc:
@@ -98,9 +115,9 @@ class Listener:
             content, private = response
             def send(message):
                 if private:
-                    return client.web_client.chat_postEphemeral(channel=who.channel, user=who.user, parse="none", **message)
-                return client.web_client.chat_postMessage(channel=who.channel, mrkdwn=False, parse="none",
-                                                          unfurl_links=False, unfurl_media=False, **message)
+                    return web.chat_postEphemeral(channel=who.channel, user=who.user, parse="none", **message)
+                return web.chat_postMessage(channel=who.channel, mrkdwn=False, parse="none",
+                                            unfurl_links=False, unfurl_media=False, **message)
             try:
                 send(content)
             except SlackApiError as exc:
@@ -114,6 +131,8 @@ class Listener:
             LOG.warning("Slack event could not be completed (%s)", type(exc).__name__)
 
     def respond(self, web, who, trigger, op, args, values):
+        if who.team != self.team and (op == "link" or (op == "mention" and values["value"].split(" ", 1)[0] == "연결")):
+            raise ValueError("이 워크스페이스에서는 ‘시작 팀 이름’으로 별도 팀을 만들어 주세요.")
         if op == "practice":
             if len(args) != 1 or args[0] not in ("start", "workload", "files", "outline", "roles", "week",
                                                 "progress", "delay", "done"):
@@ -129,14 +148,30 @@ class Listener:
                 bot.clear_practice(who)
                 return bot.practice(), False
         room = who.lookup()
+        if op == "personal":
+            return bot.personal_card(who, room, args), True
+        if op == "contest":
+            if values is None:
+                web.views_open(trigger_id=trigger, view=bot.contest_form(who, room, args))
+                return
+            fields = bot.brief_fields(values)
+            pid = who.save_contest(args, fields)
+            return cards.card("영상팀 조건을 저장했어요",
+                              f"{fields.purpose}\n{fields.start_date} ~ {fields.due_date} · {fields.submission_format}\n"
+                              "참여하지 않은 분은 각자 별칭을 등록해 주세요. 웹툰 첫 장면에는 어떤 팀플 문제를 담아 볼까요?",
+                              [("참여하기", "join", pid), ("첫 질문 열기", "ask", pid), ("큰 계획", "outline", pid)]), False
         if op == "mention":
-            if cmd in ("개인 AI", "내 AI", "Claude", "ChatGPT"):
-                return cards.card("개인 AI로 이어가기", bot.PERSONAL), True
+            if cmd in ("개인 AI", "내 AI", "Claude", "ChatGPT", "내 의견"):
+                return bot.personal_card(who, room), True
             if cmd == "알림":
                 return cards.card("내 알림 설정", "팀 일정 메시지에서 더보기 → 나중에 알림을 선택하고 시각을 정하세요. "
                                   "메뉴가 없으면 기기 캘린더를 사용하세요. 지금 등록된 알림은 없어요."), True
             if not cmd or cmd in ("도움", "도움말"):
                 return cards.card("조선배 사용법", bot.HELP), True
+            if bot.contest_url(rest if word == "자료" else cmd):
+                return bot.contest_preview(who, room), True
+            if word not in ("자료", "질문", "시작") and bot.access_question(cmd):
+                return cards.card("조선배 시작 방법", bot.access_guide(), [("혼자 연습하기", "practice", "start")]), True
             if word == "시작":
                 if len(rest) > 120:
                     raise ValueError("프로젝트 이름만 120자 안으로 적어 주세요.")
@@ -147,6 +182,8 @@ class Listener:
                     raise ValueError("채널에 적힌 코드는 사용하지 마세요. 새 코드를 받고 ‘연결’만 입력하세요.")
                 if room:
                     raise ValueError("이미 연결된 팀이 있어요.")
+                if who.team != os.environ.get("SLACK_TEAM_ID") or who.channel != os.environ.get("SLACK_CHANNEL_ID"):
+                    raise ValueError("기존 빌더 팀 연결은 기본 채널에서만 가능해요. 여기서는 ‘시작 팀 이름’으로 새 팀을 열 수 있어요.")
                 return cards.card("빌더 프로젝트 이어가기", "대표만 눌러 주세요. 연결 후 이 채널에서 팀의 질문과 일정, "
                                   "역할이 보일 수 있어요.", [("연결 코드 입력", "link")]), True
             if not room:
@@ -200,6 +237,9 @@ class Runtime:
         # The SDK handles reconnects once a socket is established. Retry initial failures separately.
         while not self.stop.is_set():
             try:
+                self.stage = "storage_check"
+                if store.backend() == "postgres" or os.getenv("JOSEONBAE_REQUIRE_EXISTING_DB") == "1":
+                    store.db().close()
                 self.stage = "bot_auth"
                 web = WebClient(token=os.environ["SLACK_BOT_TOKEN"], timeout=6, retry_handlers=[])
                 info = web.auth_test()
@@ -210,7 +250,8 @@ class Runtime:
                     return
                 self.stage = "socket_connect"
                 self.client = SocketModeClient(app_token=os.environ["SLACK_APP_TOKEN"], web_client=web)
-                listener = Listener(self.api, team, os.environ["SLACK_CHANNEL_ID"], info["user_id"])
+                channels = slack_room.allowed_channels(os.environ["SLACK_CHANNEL_ID"])
+                listener = Listener(self.api, team, channels, info["user_id"])
                 self.client.socket_mode_request_listeners.append(listener)
                 self.client.connect()
                 self.stage = "socket_started"

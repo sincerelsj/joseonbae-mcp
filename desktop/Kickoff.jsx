@@ -4,6 +4,8 @@ import { Personal } from "../ui/personal.jsx";
 import { demoBrief, demoNames, focusTasks, kickoffRequest, startModes } from "./kickoff.js";
 import { modes } from "../ui/personal.js";
 import { version } from "./manifest.json";
+import { noticeFor } from "../ui/contest.js";
+import { Rehearsal } from "./Rehearsal.jsx";
 
 function Kickoff({bridge,params}) {
   const example=params.mode===startModes[1];
@@ -19,6 +21,7 @@ function Kickoff({bridge,params}) {
   const preview=useRef(null);
   const teamLabel=team.trim()||(knownSize?knownSize+"명 · 별칭은 나중에 정하기":"");
   const request=kickoffRequest({team:teamLabel,brief,source,focus,demo});
+  const notice=noticeFor(brief);
   function go(n){setInfo("");setStage(n);}
   function pickDemo(on){
     setDemo(on);setTeam(on?demoNames:"");setBrief(on?demoBrief:(example?"":params.brief||""));
@@ -54,7 +57,8 @@ function Kickoff({bridge,params}) {
       <label>과제 메모나 공개 요강 링크
         <textarea rows={4} maxLength={3000} value={brief} onChange={e=>setBrief(e.target.value)} placeholder="목표, 산출물, 마감 중 아는 것만 적어 주세요."/>
       </label>
-      <p className="muted">PDF는 Claude 채팅에 첨부하세요. 개인 링크나 초대 코드는 넣지 마세요.</p>
+      {notice?<div className="kick-summary" role="status">{notice.split("\n").slice(0,3).map(x=><p key={x}>{x}</p>)}<p>최신 공지와 비교한 뒤 진행하세요.</p></div>:
+        <p className="muted">비 마이 에이전트 공식 링크는 저장한 조건을 보여 줘요. 다른 요강은 본문을 붙여 넣거나 채팅에 PDF를 첨부하세요.</p>}
       <div className="actions">
         {brief.trim()&&<button className="primary" onClick={()=>{setSource("memo");go(2);}}>이 내용으로 계속</button>}
         <button onClick={()=>{setSource("attached");go(2);}}>채팅에 올린 자료 쓰기</button>
@@ -63,7 +67,7 @@ function Kickoff({bridge,params}) {
     </>}
     {stage===2&&<>
       <div className="kick-summary"><p>{teamLabel}</p>
-        {brief.trim()&&<p>{brief.trim().slice(0,165)}{brief.trim().length>165?"…":""}</p>}
+        {brief.trim()&&<p>{notice?notice.split("\n").slice(0,2).join(" · "):brief.trim().slice(0,165)+(brief.trim().length>165?"…":"")}</p>}
         {source==="attached"&&<p>채팅에 올린 자료를 함께 검토해요.</p>}</div>
       <div className="kick-options">{Object.keys(focusTasks).filter(k=>!demo||k!=="Slack 기록 확인").map(k=>
         <button key={k} onClick={()=>{setFocus(k);go(3);}}>{k}<ChevronRight size={16}/></button>)}</div>
@@ -83,13 +87,16 @@ function Kickoff({bridge,params}) {
 
 export function DesktopRoom({params,bridge,offline,notice}) {
   const [guided,setGuided]=useState(!offline&&startModes.includes(params.mode??startModes[0]));
+  const [rehearsing,rehearse]=useState(false);
   return <main className="shell personal-shell">
     <header className="top">
       <div className="brand"><BookOpenText size={21}/>조선배<span className="wordmark">{offline?"오프라인":version}</span></div>
-      <button className="quiet" onClick={()=>setGuided(!guided)}>{guided?"개인 도구":"팀플 시작"}</button>
+      {!rehearsing&&<button className="quiet" onClick={()=>setGuided(!guided)}>{guided?"개인 도구":"팀플 시작"}</button>}
     </header>
     {notice&&<p role="status" className="suggest">{notice}</p>}
-    <div hidden={!guided}><Kickoff bridge={bridge} params={params}/></div>
-    <div hidden={guided}><Personal initial={params.mode===startModes[1]?"":params.brief} startMode={modes.includes(params.mode)?params.mode:modes[0]} bridge={bridge} standalone={offline}/></div>
+    {rehearsing&&<Rehearsal exit={()=>rehearse(false)}/>}
+    {offline&&!guided&&!rehearsing&&<div className="practice-entry"><span>처음이라면 로그인 없이 한 표부터 던져 보세요.</span><button onClick={()=>rehearse(true)}>4인 영상팀 체험하기</button></div>}
+    <div hidden={!guided||rehearsing}><Kickoff bridge={bridge} params={params}/></div>
+    <div hidden={guided||rehearsing}><Personal initial={params.mode===startModes[1]?"":params.brief} startMode={modes.includes(params.mode)?params.mode:modes[0]} bridge={bridge} standalone={offline}/></div>
   </main>;
 }

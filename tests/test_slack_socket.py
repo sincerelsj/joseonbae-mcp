@@ -34,7 +34,7 @@ class SlackFlow(unittest.TestCase):
         self.actor = lambda i: slack_room.Identity(TEAM, CHANNEL, USERS[i])
         self.enterContext(patch("joseonbae.workflow.planning_today", return_value=date(2030, 1, 1)))
 
-    def feed(self, kind, payload, expected_attempts=1):
+    def feed(self, kind, payload, expected_attempts=1, expected_channel=CHANNEL):
         self.client.reset_mock()
         self.n += 1
         req = SocketModeRequest(type=kind, envelope_id=f"env-{self.n}", payload=payload)
@@ -48,7 +48,7 @@ class SlackFlow(unittest.TestCase):
         packet = calls[-1].kwargs
         if "view" in packet:
             return packet["view"]
-        self.assertEqual(packet["channel"], CHANNEL)
+        self.assertEqual(packet["channel"], expected_channel)
         self.assertNotIn("project_key", str(packet))
         self.assertNotIn("test-bot", str(packet))
         return packet
@@ -66,12 +66,103 @@ class SlackFlow(unittest.TestCase):
     def submit(self, i, view, **values):
         entries = {b["block_id"]: {"entry": {
             "selected_date" if b["element"]["type"] == "datepicker" else "value": values[b["block_id"]]}}
-            for b in view["blocks"]}
+            for b in view["blocks"] if b["type"] == "input"}
         return self.feed("interactive", {"type": "view_submission", "team": {"id": TEAM},
             "user": {"id": USERS[i]}, "view": dict(view, id="V" + str(self.n), state={"values": entries})})
 
     def join(self, start, i, name):
         return self.submit(i, self.click(i, start, "참여하기"), value=name)
+
+    def test_access_guidance_is_private_even_before_joining(self):
+        query = ("다른 학교 4인 팀이야. 우리 Slack에는 조선배 앱이 없고 자료도 없어. "
+                 "개인 Claude나 ChatGPT에 빌더 운영 주소만 넣으면 바로 팀 투표가 돼?")
+        with patch("joseonbae.slack_bot.httpx.post") as post:
+            for text in (query, "연습 " + query, "개인 AI 연결이 필요해?", "설치 방법"):
+                card = self.mention(1, text)
+                self.assertEqual(card["user"], USERS[1])
+                self.assertIn("개인 Claude·ChatGPT 연결 없이", card["text"])
+                self.assertIn("직접 설치할 수 없", card["text"])
+                self.assertIn("운영 주소만으로는", card["text"])
+            self.assertIsNone(self.actor(1).lookup())
+            self.mention(0, "시작 영상팀")
+            self.assertIn("참여하기", self.mention(1, query)["text"])
+            post.assert_not_called()
+
+    def test_contest_link_alone_prefills_before_start_without_fake_members(self):
+        from joseonbae import video_example
+        with patch.object(video_example, "_fetch", return_value=""):
+            card = self.mention(0, "<" + video_example.OFFICIAL + "?from=slack|공식 요강>")
+        self.assertIn("저장본", card["text"])
+        self.assertEqual(card["user"], USERS[0])
+        self.assertIsNone(self.actor(0).lookup())
+        # This date is independent of the clock on a developer machine running the suite.
+        self.assertIn("2026-12-11 15:00", card["text"])
+        self.assertNotIn("from=slack", str(card))
+        if "이 채널에서 영상팀 시작" not in str(card):
+            self.assertIn("마감은 지났어요", card["text"])
+
+    def test_contest_preview_commit_and_replay(self):
+        from joseonbae import video_example
+        notice = video_example.SNAPSHOT.replace("2026.12.11", "2031.12.11")
+        with patch.object(video_example, "_fetch", return_value=notice):
+            card = self.mention(0, "자료 <" + video_example.OFFICIAL + "|요강>")
+        self.assertIsNone(self.actor(0).lookup())
+        view = self.click(0, card, "이 채널에서 영상팀 시작")
+        initial = {b["block_id"]: b["element"].get("initial_date") or b["element"].get("initial_value")
+                   for b in view["blocks"] if b["type"] == "input"}
+        self.assertEqual(initial["due_date"], "2031-12-11")
+        self.assertIn("300초", initial["submission_format"])
+        self.assertIsNone(self.actor(0).lookup())
+        receipt = self.submit(0, view, **initial)
+        self.assertIn("참여하기", str(receipt))
+        pid = self.actor(0).lookup()["project"]
+        with self.actor(0).access(pid, owner=True) as key:
+            v = store.view(key)
+            self.assertEqual(v["brief"]["members"], [])
+            self.assertEqual(len(v["references"]), 1)
+            self.assertEqual(v["brief"]["reference_status"], "provided")
+            self.assertEqual(v["brief"]["due_date"], "2031-12-11")
+            self.assertIn("바뀌었어요", self.submit(0, view, **initial)["text"])
+            with patch.object(video_example, "_fetch", return_value=notice):
+                self.assertIn("대표가", self.mention(1, video_example.OFFICIAL)["text"])
+                review = self.click(0, self.mention(0, video_example.OFFICIAL), "영상팀 조건 확인")
+            self.join(receipt, 1, "윤")
+            self.assertIn("다른 변경", self.submit(0, review, **initial)["text"])
+            form = self.click(0, self.mention(0, "목표"), "목표와 기간")
+            self.assertIn("저장했어요", self.submit(0, form, **initial)["text"])
+            self.assertEqual(store.view(key)["brief"]["reference_status"], "provided")
+
+    def test_contest_never_fetches_unknown_hosts_or_accepts_conflicting_notices(self):
+        from joseonbae import video_example
+        with patch.object(video_example, "_fetch", return_value=video_example.SNAPSHOT+"\n작품 제출 마감 2026.12.13"):
+            self.assertIn("여러 개", self.mention(0, video_example.OFFICIAL)["text"])
+        self.assertIsNone(self.actor(0).lookup())
+        with patch.object(video_example, "_fetch") as fetch:
+            self.mention(0, "https://arena.aifactory.space.example.org/bemyagent")
+            self.mention(0, "https://arena.aifactory.space@evil.test/bemyagent")
+            fetch.assert_not_called()
+
+    def test_extra_channel_is_explicit_and_isolated(self):
+        other = "C33333333"
+        with patch.dict(os.environ, {"SLACK_EXTRA_CHANNEL_IDS": "*"}), self.assertRaises(ValueError):
+            slack_room.allowed_channels(CHANNEL)
+        with patch.dict(os.environ, {"SLACK_EXTRA_CHANNEL_IDS": other}):
+            self.bot = slack_socket.Listener(api, TEAM, slack_room.allowed_channels(CHANNEL), BOT)
+        original = self.mention(0, "시작 기존 팀")
+        self.join(original, 0, "하늘")
+        def message(channel, ident, text):
+            return self.feed("events_api", {"team_id": TEAM, "event_id": ident,
+                            "event": {"type": "app_mention", "channel": channel,
+                                      "user": USERS[0], "text": f"<@{BOT}> {text}"}},
+                             expected_channel=channel)
+        self.assertIsNone(message("C44444444", "unlisted", "현황"))
+        self.assertIn("기본 채널", message(other, "trial", "연결")["text"])
+        self.assertNotIn("하늘", str(message(other, "allowed", "시작 두번째 팀")))
+        pid = self.actor(0).lookup()["project"]
+        other_who = slack_room.Identity(TEAM, other, USERS[0])
+        self.assertNotEqual(other_who.lookup()["project"], pid)
+        with self.assertRaises(ValueError), other_who.access(pid, owner=True):
+            pass
 
     def test_single_person_rehearsal_private_buttons_leave_no_team_or_vote(self):
         card = self.mention(0, "연습")
@@ -114,6 +205,39 @@ class SlackFlow(unittest.TestCase):
             self.assertEqual(store.view(key)["revision"], before["revision"])
             self.assertEqual(store.view(key)["polls"], [])
 
+    def test_private_ai_prompt_shares_only_chosen_answer_and_never_votes(self):
+        self.assertIn("먼저 대표", self.mention(0, "개인 AI")["text"])
+        start = self.mention(0, "시작 시연 영상")
+        for i, name in enumerate(["하늘", "윤"]):
+            self.join(start, i, name)
+        question = self.mention(0, "질문 웹툰 첫 장면은?")
+        self.submit(0, self.click(0, question, "내 의견 남기기"), value="비공개 초안 A")
+        pid = self.actor(1).lookup()["project"]
+        with self.actor(1).access(pid) as key, patch.object(slack_bot, "consult") as consult:
+            before = store.view(key)
+            unregistered = self.click(2, question, "개인 AI로 준비")
+            self.assertNotIn("웹툰 첫 장면", str(unregistered))
+            self.assertIn("참여하기", str(unregistered))
+            prompt = self.click(1, question, "개인 AI로 준비")
+            self.assertEqual(prompt["user"], USERS[1])
+            self.assertIn("웹툰 첫 장면은?", prompt["text"])
+            self.assertIn("60자", prompt["text"])
+            self.assertNotIn("비공개 초안 A", str(prompt))
+            self.assertEqual(self.mention(1, "개인 AI")["text"], prompt["text"])
+            self.assertEqual(store.view(key)["revision"], before["revision"])
+            view = self.click(1, prompt, "내 의견 남기기")
+            self.submit(1, view, value="조장에게 편집까지 몰린 밤")
+            now = store.view(key)
+            self.assertEqual(now["team_question"]["answers"]["윤"], "조장에게 편집까지 몰린 밤")
+            self.assertEqual(now["polls"], [])
+            ideas = self.click(0, question, "의견 모으기")
+            self.assertIn("마감", self.click(1, question, "개인 AI로 준비")["text"])
+            self.assertIn("마친", self.submit(1, view, value="늦은 수정")["text"])
+            self.click(0, ideas, "투표 열기 · 24시간")
+            self.assertIn("투표가 열렸어요", self.mention(1, "개인 AI")["text"])
+            self.assertEqual(store.view(key)["polls"][0]["total"], 0)
+            consult.assert_not_called()
+
     def test_real_ballot_tie_vote_change_consent_and_final_totals(self):
         start = self.mention(0, "시작 웹툰 첫 장면")
         for i, name in enumerate(["하늘", "윤", "여름", "해솔"]):
@@ -141,6 +265,9 @@ class SlackFlow(unittest.TestCase):
             self.assertIn("이미", self.click(1, poll, "2번")["text"])
 
     def test_four_people_comic_to_video_in_one_channel(self):
+        self.play_four_person_video_project()
+
+    def play_four_person_video_project(self):
         start = self.mention(0, "시작 웹툰으로 시작하는 팀플 시연 영상")
         for i, actor in enumerate(["하늘", "윤", "여름", "해솔"]):
             joined = self.join(start, i, actor)
