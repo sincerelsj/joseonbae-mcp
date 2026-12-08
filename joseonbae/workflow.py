@@ -231,16 +231,30 @@ def build_plan(state, custom_tasks: list[Task] | None = None, custom_slides: lis
         tasks = [task("범위와 성공 기준 합의", owner("기획", "조장", "pm"), .12, (b.get("success_criteria") or b["purpose"])[:380], first_deadline),
                  task("참고 자료 조사와 근거 정리", owner("조사", "분석", "리서치"), .35, topic + " 근거 목록", first_deadline)]
         kinds = {classify(item) for item in b["deliverables"]}
+        comic_video = "video" in kinds and ("comic" in kinds or any(
+            re.search(r"웹툰|만화|webtoon|comic", item, re.I) for item in b["deliverables"]))
+        if comic_video:
+            tasks[1] = task("컷별 시나리오와 대사", owner("대사", "시나리오", "글"), .2,
+                            topic[:280] + " 장면별 대사와 전환점", first_deadline)
+            if "comic" not in kinds:
+                tasks.append(task("웹툰 콘티와 작화", owner(*ROUTES["comic"]["roles"]), .46,
+                                  "순서와 대사를 확인한 원화", first_deadline))
         for item in sorted(b["deliverables"], key=lambda x: ROUTES[classify(x)]["fraction"]):
             kind = classify(item)
             route = ROUTES[kind]
+            if comic_video and kind == "video":
+                tasks.append(task("실제 사용 화면 녹화와 취합", owner("녹화", "취합", "촬영"), .65,
+                                  "웹툰 해결 장면과 맞는 녹화 원본", first_deadline))
+                tasks.append(task(item[:50] + " 초안 제작", owner("편집", "영상"), .79, item, first_deadline))
+                continue
             milestone = first_deadline if kind in {"slides", "script", "talk"} or (
                 kind in {"code", "video"} and (oral or "slides" in kinds)) else end
             who = owner(*route["roles"])
             tasks.append(task(item[:50] + " 초안 제작", who, route["fraction"], item, milestone))
         if kinds & {"code", "video", "slides", "script"}:
-            editor = owner("검수", "테스트", "qa", "편집")
-            tasks.append(task("산출물 통합과 교차 검토", editor, .84, "다른 팀원이 파일을 열고 재생·실행 및 제출 조건 확인", first_deadline))
+            editor = owner("자막", "검수", "교정") if comic_video else owner("검수", "테스트", "qa", "편집")
+            tasks.append(task("자막·링크 교차 검토" if comic_video else "산출물 통합과 교차 검토", editor,
+                              .94 if comic_video else .84, "다른 팀원이 파일을 열고 재생·실행 및 제출 조건 확인", first_deadline))
         if oral:
             rehearsal = max(start, talk_date - timedelta(days=1)) if talk_date else end
             tasks.append(task("발표 리허설과 예상 질문 정리", owner("발표", "기획"), 1 if talk_date else .86, "발표 대본·Q&A 메모", rehearsal))

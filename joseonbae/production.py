@@ -15,6 +15,8 @@ def route(label, roles, fraction, tool, first, check):
 
 
 ROUTES = {
+    "comic": route("웹툰", ("웹툰", "작화", "그림", "콘티", "일러스트", "디자인"), .46, "컷별 콘티와 대사",
+                   "장면마다 한 줄 대사와 화면 구성을 맞추기", "컷을 순서대로 읽고 문제와 해결이 드러나는지 확인"),
     "code": route("코딩", ("개발", "구현", "코드", "코딩", "프론트", "백엔드", "python"), .43, "VS Code · GitHub Issues",
                   "사용자 행동 한 가지를 입력 → 처리 → 결과로 나눠 구현", "새 환경에서 실행하고 정상·빈 입력 테스트 통과"),
     "video": route("영상", ("영상", "촬영", "편집", "연출"), .59, "Clipchamp · Premiere Pro용 SRT",
@@ -32,6 +34,7 @@ ROUTES = {
 }
 PATTERNS = [
     ("video", r"영상|동영상|녹화|비디오|video|mp4|숏폼|릴스"),
+    ("comic", r"웹툰|만화|webtoon|comic"),
     ("script", r"대본|(?<!자바)스크립트|발표\s*원고|\bscript\b"),
     ("slides", r"ppt|슬라이드|발표\s*자료|피피티|\bslides?\b|deck"),
     ("code", r"구현|코드|코딩|앱|웹\s*(?:사이트|서비스|페이지)|프로토타입|개발|github|소프트웨어|javascript|자바스크립트|python|프로그램|repository"),

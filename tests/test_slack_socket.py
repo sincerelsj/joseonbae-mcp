@@ -10,8 +10,9 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from slack_sdk.socket_mode.request import SocketModeRequest
+from slack_sdk.errors import SlackApiError
 
-from joseonbae import server as api, slack_bot, slack_room, slack_socket, store
+from joseonbae import server as api, slack_bot, slack_cards, slack_room, slack_socket, store
 from joseonbae.workflow import Brief
 
 TEAM, CHANNEL, BOT = "T11111111", "C22222222", "U99999999"
@@ -21,6 +22,7 @@ USERS = ["U10000001", "U10000002", "U10000003", "U10000004"]
 class SlackFlow(unittest.TestCase):
     def setUp(self):
         folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(slack_bot, "_sessions", {}))
         self.enterContext(patch.dict(os.environ, {"JOSEONBAE_DB": str(Path(folder) / "test.db"),
             "JOSEONBAE_SLACK_SOCKET": "1", "SLACK_TEAM_ID": TEAM, "SLACK_CHANNEL_ID": CHANNEL,
             "SLACK_BOT_TOKEN": "test-bot", "SLACK_APP_TOKEN": "test-app", "BMA_AGENT_RUN_URL": "",
@@ -32,7 +34,7 @@ class SlackFlow(unittest.TestCase):
         self.actor = lambda i: slack_room.Identity(TEAM, CHANNEL, USERS[i])
         self.enterContext(patch("joseonbae.workflow.planning_today", return_value=date(2030, 1, 1)))
 
-    def feed(self, kind, payload):
+    def feed(self, kind, payload, expected_attempts=1):
         self.client.reset_mock()
         self.n += 1
         req = SocketModeRequest(type=kind, envelope_id=f"env-{self.n}", payload=payload)
@@ -42,8 +44,8 @@ class SlackFlow(unittest.TestCase):
         calls = self.web.method_calls
         if not calls:
             return None
-        self.assertEqual(len(calls), 1)
-        packet = calls[0].kwargs
+        self.assertEqual(len(calls), expected_attempts)
+        packet = calls[-1].kwargs
         if "view" in packet:
             return packet["view"]
         self.assertEqual(packet["channel"], CHANNEL)
@@ -55,11 +57,11 @@ class SlackFlow(unittest.TestCase):
         return self.feed("events_api", {"team_id": TEAM, "event_id": event_id or f"ev{self.n}",
             "event": {"type": "app_mention", "channel": CHANNEL, "user": USERS[i], "text": f"<@{BOT}> {text}"}})
 
-    def click(self, i, card, label):
+    def click(self, i, card, label, expected_attempts=1):
         button = next(btn for block in card["blocks"] for btn in block.get("elements", []) if btn["text"]["text"] == label)
         return self.feed("interactive", {"type": "block_actions", "team": {"id": TEAM},
             "channel": {"id": CHANNEL}, "user": {"id": USERS[i]}, "trigger_id": "trigger",
-            "actions": [{**button, "action_ts": str(self.n)}]})
+            "actions": [{**button, "action_ts": str(self.n)}]}, expected_attempts)
 
     def submit(self, i, view, **values):
         entries = {b["block_id"]: {"entry": {
@@ -81,11 +83,22 @@ class SlackFlow(unittest.TestCase):
         second = self.click(0, card, "2번 · 파일 혼선")
         self.assertIn("1번 2표 · 2번 2표", second["text"])
         self.assertIn("동률", second["text"])
-        roles = self.click(0, second, "역할 예시")
+        self.assertNotIn("역할 예시", str(second))
+        outline = self.click(0, first, "큰 계획 보기")
+        self.assertIn("통과 기준", outline["text"])
+        roles = self.click(0, outline, "역할 예시")
         self.assertIn("해솔", roles["text"])
         week = self.click(0, roles, "일주일 일정")
         self.assertIn("7일차", week["text"])
         self.assertIn("알림은 등록되지", week["text"])
+        progress = self.click(0, week, "진행 확인")
+        delay = self.click(0, progress, "하루 지연")
+        self.assertIn("다시 확인", delay["text"])
+        done = self.click(0, delay, "원화 완료")
+        self.assertIn("시작 가능", done["text"])
+        for result in [outline, roles, week, progress, delay, done]:
+            self.assertEqual(result["user"], USERS[0])
+            self.assertIn("table", [b["type"] for b in result["blocks"]])
         self.assertEqual(self.click(0, week, "다시 투표해 보기")["user"], USERS[0])
         self.assertIsNone(self.actor(0).lookup())
         start = self.mention(0, "시작 실제 팀")
@@ -132,9 +145,6 @@ class SlackFlow(unittest.TestCase):
         for i, actor in enumerate(["하늘", "윤", "여름", "해솔"]):
             joined = self.join(start, i, actor)
             self.assertIn(actor, joined["text"])
-            role = ["기획", "웹툰 디자인", "영상 제작", "검수"][i]
-            ans = self.submit(i, self.click(i, joined, "내 역할"), strengths=role, preferred=role)
-            self.assertEqual(ans["user"], USERS[i])
         self.assertIn("대표", self.click(1, start, "첫 질문")["text"])
         question = self.submit(0, self.click(0, start, "첫 질문"), value="웹툰 첫 장면은?")
         old = self.click(0, question, "내 의견 남기기")
@@ -159,7 +169,21 @@ class SlackFlow(unittest.TestCase):
         updated = self.submit(0, brief, purpose="팀플 문제를 웹툰으로 그리고 영상으로 보여 주기",
                               deliverables="웹툰, 시연 영상", submission_format="5분 이내 영상 링크",
                               start_date="2030-01-01", due_date="2030-01-07")
-        draft = self.click(0, updated, "분담 초안")
+        overview = self.click(0, updated, "큰 계획")
+        self.assertIn("업무 쏠림", overview["text"])
+        self.assertLess(overview["text"].index("웹툰"), overview["text"].index("시연 영상"))
+        self.assertNotIn("하늘", overview["text"])
+        for i, role in enumerate(["대사", "웹툰 디자인", "영상 편집", "자막 검수"]):
+            ans = self.submit(i, self.click(i, overview, "내 역할"), strengths="편집" if i == 0 else role, preferred=role)
+            self.assertEqual(ans["user"], USERS[i])
+        self.assertIn("아직", self.mention(1, "세부 일정")["text"])
+        draft = self.click(0, overview, "분담 초안")
+        self.assertIn("하늘 · 컷별 시나리오와 대사", draft["text"])
+        self.assertIn("윤 · 웹툰 초안 제작", draft["text"])
+        self.assertIn("여름 · 시연 영상 초안 제작", draft["text"])
+        self.assertIn("해솔 · 자막·링크 교차 검토", draft["text"])
+        self.assertLess(draft["text"].index("웹툰 초안"), draft["text"].index("화면 녹화"))
+        self.assertLess(draft["text"].index("화면 녹화"), draft["text"].index("시연 영상 초안"))
         self.assertIn("분담 초안", draft["text"])
         self.assertIn("수락", self.click(0, draft, "분담 확정")["text"])
         for i in range(4):
@@ -175,6 +199,8 @@ class SlackFlow(unittest.TestCase):
         self.assertIn("진행 중", working["text"])
         done = self.click(0, working, label.replace("시작", "완료"))
         self.assertIn("완료", done["text"])
+        self.assertIn("완료 1 /", str(self.mention(1, "진행 관리")["blocks"]))
+        self.assertIn("확정된 팀 일정", self.mention(0, "일정")["text"])
         self.assertIn("이미 처리", self.click(0, mine, label)["text"])
         with closing(store.db()) as con:
             data = json.loads(con.execute("SELECT state FROM projects").fetchone()[0])
@@ -286,6 +312,72 @@ class SlackFlow(unittest.TestCase):
             socket.return_value.connect.assert_called_once()
             socket.return_value.close.assert_called_once()
             socket.return_value.socket_mode_request_listeners.append.assert_called_once()
+
+    def test_builder_markdown_and_flattened_copy_render_as_native_tables(self):
+        given = ("**3단계 큰 계획**\n| 단계 | 중간 산출물 | 통과 기준 |\n|:---|---|---:|\n"
+                 "| 1. 웹툰 | **원화** | 여섯 컷 |\n| 2. 녹화 | 원본 | 시연 |\n"
+                 "| 3. 편집 | 링크 | 다른 계정에서 재생 |\n**질문** 이대로 진행할까요?")
+        for answer in (given, given.replace("\n", " ")):
+            with patch.object(slack_bot, "consult", return_value=answer):
+                result = self.mention(0, "연습 중간 산출물과 통과 기준을 알려줘")
+            self.assertEqual(result["user"], USERS[0])
+            tables = [b for b in result["blocks"] if b["type"] == "table"]
+            self.assertEqual(len(tables), 1)
+            table = tables[0]
+            self.assertEqual(len(table["rows"]), 4)
+            self.assertEqual(table["rows"][1][1], {"type": "raw_text", "text": "원화"})
+            self.assertTrue(all(c["is_wrapped"] for c in table["column_settings"]))
+            self.assertIn("다른 계정에서 재생", result["text"])
+            self.assertIn("이대로 진행할까요?", result["text"])
+            for raw in ("**", "|---", "| 단계", "||"):
+                self.assertNotIn(raw, str(result))
+
+    def test_ephemeral_table_rejection_only_falls_back_to_same_viewer(self):
+        card = self.mention(0, "연습")
+        won = self.click(0, card, "1번 · 업무 쏠림")
+        self.web.chat_postEphemeral.side_effect = [SlackApiError("no table", {"error": "invalid_blocks"}), None]
+        self.click(0, won, "큰 계획 보기", expected_attempts=2)
+        calls = self.web.chat_postEphemeral.call_args_list
+        self.assertEqual(len(calls), 2)
+        first, second = [c.kwargs for c in calls]
+        self.assertEqual(first["user"], second["user"])
+        self.assertEqual(second["user"], USERS[0])
+        self.assertNotIn("table", [b["type"] for b in second["blocks"]])
+        self.assertIn("통과 기준", str(second["blocks"]))
+        self.assertEqual(second["blocks"][-1], first["blocks"][-1])
+        self.web.chat_postMessage.assert_not_called()
+        self.web.chat_postEphemeral.side_effect = TimeoutError()
+        with self.assertLogs(slack_socket.LOG, "WARNING"):
+            self.click(0, won, "큰 계획 보기")
+        self.web.chat_postEphemeral.assert_called_once()
+
+    def test_advice_preserves_line_breaks_and_does_not_parse_mentions(self):
+        response = slack_cards.advice("진행 관리", "**상태**\n- 완료\n- 막힘 <!channel> @here https://example.org\n- 확인")
+        self.assertNotIn("<!", str(response))
+        self.assertNotIn("@here", str(response))
+        self.assertNotIn("example.org", str(response))
+        self.assertIn("• 완료\n• 막힘", response["blocks"][1]["text"]["text"])
+        self.assertTrue(response["blocks"][1]["text"]["verbatim"])
+
+    def test_followups_reuse_only_the_same_person_and_practice_session(self):
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
+                                    "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:
+            self.mention(0, "연습")
+            self.mention(1, "연습")
+            post.return_value.json.return_value = {"session_id": "opaque-a", "outputs": [{"outputs": [
+                {"results": {"message": {"text": "이 주제로 시작할까요?"}}}]}]}
+            self.mention(0, "연습 첫 컷은?")
+            self.assertNotIn("session_id", post.call_args.kwargs["json"])
+            self.mention(0, "연습 다음은?")
+            self.assertEqual(post.call_args.kwargs["json"]["session_id"], "opaque-a")
+            self.mention(1, "연습 다른 제안은?")
+            self.assertNotIn("session_id", post.call_args.kwargs["json"])
+            self.join(self.mention(0, "시작 팀"), 0, "하늘")
+            self.mention(0, "다음은?")
+            self.assertNotIn("session_id", post.call_args.kwargs["json"])
+            self.mention(0, "연습")
+            self.mention(0, "연습 다시")
+            self.assertNotIn("session_id", post.call_args.kwargs["json"])
 
     def test_wrong_workspace_fails_closed_without_token_in_status(self):
         runtime = slack_socket.Runtime(api)

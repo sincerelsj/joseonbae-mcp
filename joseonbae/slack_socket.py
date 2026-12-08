@@ -9,6 +9,7 @@ from threading import Event, Thread
 
 from pydantic import ValidationError
 from slack_sdk import WebClient
+from slack_sdk.errors import SlackApiError
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.socket_mode.response import SocketModeResponse
 
@@ -16,7 +17,9 @@ from . import slack_cards as cards, slack_bot as bot, slack_room, store
 
 LOG = logging.getLogger(__name__)
 COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "ask", "목표": "brief",
-            "일정": "brief", "계획": "draft", "자료": "source", "내 할 일": "tasks", "내일정": "tasks"}
+            "계획": "outline", "큰 계획": "outline", "일정": "schedule", "분담": "draft", "세부 일정": "schedule",
+            "진행": "status", "진행 관리": "status", "브레인스토밍": "ask",
+            "자료": "source", "내 할 일": "tasks", "내일정": "tasks"}
 
 
 def decode(req, team, channel, bot_id):
@@ -93,18 +96,27 @@ class Listener:
             if not response:
                 return
             content, private = response
-            if private:
-                client.web_client.chat_postEphemeral(channel=who.channel, user=who.user, parse="none", **content)
-            else:
-                client.web_client.chat_postMessage(channel=who.channel, mrkdwn=False, parse="none",
-                                                   unfurl_links=False, unfurl_media=False, **content)
+            def send(message):
+                if private:
+                    return client.web_client.chat_postEphemeral(channel=who.channel, user=who.user, parse="none", **message)
+                return client.web_client.chat_postMessage(channel=who.channel, mrkdwn=False, parse="none",
+                                                          unfurl_links=False, unfurl_media=False, **message)
+            try:
+                send(content)
+            except SlackApiError as exc:
+                # Retry only a definite schema rejection. No retry on network ambiguity.
+                if (exc.response.get("error") not in {"invalid_blocks", "invalid_blocks_format", "invalid_attachments"}
+                        or not any(b["type"] == "table" for b in content["blocks"])):
+                    raise
+                send(cards.fallback_blocks(content))
         except Exception as exc:
             # Never log user payloads, token-bearing response URLs or retry uncertain writes.
             LOG.warning("Slack event could not be completed (%s)", type(exc).__name__)
 
     def respond(self, web, who, trigger, op, args, values):
         if op == "practice":
-            if args not in (["start"], ["workload"], ["files"], ["roles"], ["week"]):
+            if len(args) != 1 or args[0] not in ("start", "workload", "files", "outline", "roles", "week",
+                                                "progress", "delay", "done"):
                 raise ValueError("새 연습 카드에서 선택해 주세요.")
             return bot.practice(args[0]), True
         if op == "mention":
@@ -113,7 +125,8 @@ class Listener:
             rest = rest.strip()
             if word == "연습":
                 if rest:
-                    return bot.practice("consult", rest), True
+                    return bot.practice("consult", rest, who), True
+                bot.clear_practice(who)
                 return bot.practice(), False
         room = who.lookup()
         if op == "mention":

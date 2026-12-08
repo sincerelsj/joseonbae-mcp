@@ -14,15 +14,113 @@ def plain(text):
     return {"type": "plain_text", "text": text, "emoji": False}
 
 
+def section(text):
+    # plain_text collapses line breaks on some clients. Keep line breaks without
+    # enabling links or user-supplied mentions, even for an AI-generated reply.
+    safe = clean(text).replace("&", "&amp;")
+    return {"type": "section", "text": {"type": "mrkdwn", "verbatim": True, "text": safe[:2990]}}
+
+
 def card(title, body, actions=()):
     text = clean(title + "\n" + body)[:2900].strip()
-    blocks = [{"type": "section", "text": plain(text)}]
+    head, _, detail = text.partition("\n")
+    blocks = [section("*" + head.replace("*", "") + "*\n" + detail)]
     for start in range(0, len(actions), 5):
         elements = [{"type": "button", "action_id": f"jb_{op}_{i}", "text": plain(clean(label)[:74]),
                      "value": json.dumps(data, ensure_ascii=False)}
                     for i, (label, op, *data) in enumerate(actions[start:start+5], start)]
         blocks.append({"type": "actions", "elements": elements})
     return {"text": text, "blocks": blocks}
+
+
+def table_block(rows):
+    return {"type": "table", "column_settings": [{"is_wrapped": True} for _ in rows[0]],
+            "rows": [[{"type": "raw_text", "text": clean(cell).strip() or "—"} for cell in row] for row in rows]}
+
+
+def stacked_rows(rows):
+    columns, *items = rows
+    return "\n\n".join("\n".join([row[0]] + [f"{col}  {val}" for col, val in zip(columns[1:], row[1:])])
+                       for row in items)
+
+
+def fallback_blocks(content):
+    """Preserve private delivery, row labels, order and buttons on unsupported Slack surfaces."""
+    blocks = []
+    for block in content["blocks"]:
+        if block["type"] != "table":
+            blocks.append(block)
+            continue
+        rows = [[cell["text"] for cell in row] for row in block["rows"]]
+        for start in range(1, len(rows), 5):
+            blocks.append(section(stacked_rows([rows[0], *rows[start:start+5]])))
+    return {**content, "blocks": blocks}
+
+
+def grid(title, rows, note="", actions=()):
+    rows = [[clean(s) for s in row] for row in rows]
+    result = card(title, stacked_rows(rows) + ("\n" + note if note else ""), actions)
+    result["blocks"][:1] = [section("*" + title + "*"), table_block(rows)]
+    if note:
+        result["blocks"].insert(2, section(note))
+    return result
+
+
+def _cells(line):
+    return [c.strip().replace(r"\|", "·") for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def advice(title, answer, actions=()):
+    """Convert model Markdown to Slack blocks. Neither parse nor trust raw Block Kit from a model."""
+    answer = clean(answer[:2200]).replace("**", "").replace("__", "").replace("`", "")
+    answer = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", answer)
+    answer = re.sub(r"(?m)^[ \t]*[-*] ", "• ", answer)
+    # A few clients collapse all row breaks to spaces, leaving adjacent outer pipes.
+    if re.search(r"\|\s*:?-{3,}:?\s*\|", answer) and "\n" not in answer:
+        before, _, rest = answer.partition("|")
+        answer = before + "\n|" + re.sub(r"\|[ \t]+\|", "|\n|", rest)
+        row, edge, after = answer.rpartition("|")
+        answer = row + edge + "\n" + after
+    lines = [l.strip() for l in answer.splitlines() if l.strip()]
+    parts, prose, used = [], [], False
+
+    def flush():
+        if prose:
+            parts.append(section("\n".join(prose)))
+            prose.clear()
+
+    i = 0
+    while i < len(lines):
+        cols = _cells(lines[i])
+        sep = _cells(lines[i+1]) if i+1 < len(lines) else []
+        if len(cols) >= 2 and len(sep) == len(cols) and all(re.fullmatch(r":?-{2,}:?", c) for c in sep):
+            flush()
+            rows = [cols]
+            i += 2
+            while i < len(lines) and "|" in lines[i] and len(_cells(lines[i])) == len(cols):
+                rows.append(_cells(lines[i]))
+                i += 1
+            if len(rows) == 1:
+                prose.append(" · ".join(cols))
+            elif not used and len(cols) <= 5 and len(rows) <= 21:
+                parts.append(table_block(rows))
+                used = True
+            else:
+                prose.append(stacked_rows(rows))
+            continue
+        if not re.fullmatch(r"[\s:|\-]+", lines[i]):
+            prose.append(" · ".join(cols) if "|" in lines[i] else lines[i])
+        i += 1
+    flush()
+    if not parts:
+        return card(title, "내용을 읽지 못했어요. 질문을 짧게 다시 보내 주세요.", actions)
+    content = card(title, "", actions)
+    if len(parts) > 40:
+        parts = parts[:39] + [section("나머지 내용은 범위를 좁혀 다시 물어보세요.")]
+    content["blocks"][1:1] = parts
+    content["text"] = "\n\n".join(b["text"]["text"].replace("*", "") for b in
+                                  fallback_blocks(content)["blocks"] if b["type"] == "section")[:3900]
+    return content
 
 
 def welcome(pid, linked=False):
@@ -74,7 +172,17 @@ def plan(pid, view):
             return card("전체 분담안 확인 필요", "분담안이 길어요. 빌더에서 전체 내용을 검토하고 수락해 주세요.")
     else:
         actions = [("내 할 일", "tasks", pid, item["id"])]
-    return card("분담 초안 · 각자 확인해 주세요" if draft else "확정된 팀 일정", "\n".join(labels), actions)
+    title = "분담 초안 · 각자 확인해 주세요" if draft else "확정된 팀 일정"
+    result = card(title, "\n".join(labels), actions)
+    if len(item["tasks"]) <= 35:
+        columns = ["업무", "담당", "기한"] + ([] if draft else ["진행"])
+        rows = [[f"{i}. {t['title']}", t["owner"], t["due"][5:]] + ([] if draft else [t["status"]])
+                for i, t in enumerate(item["tasks"], 1)]
+        notes = labels[len(rows):]
+        if not draft:
+            notes = [f"완료 {sum(t['status'] == '완료' for t in item['tasks'])} / {len(rows)}건 · 내 할 일에서 시작과 완료를 기록해요."]
+        result["blocks"] = grid(title, [columns] + rows, "\n".join(notes), actions)["blocks"]
+    return result
 
 
 def modal(op, channel, args, initial=None):
