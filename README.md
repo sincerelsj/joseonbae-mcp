@@ -1,6 +1,6 @@
 # 조선배 팀 프로젝트
 
-**이번 공모전의 메신저 연동은 Slack 한 곳이다.** BMA 빌더에서 Agent와 MCP를 운영하도록 설계했다. Slack의 참여·질문·투표·분담은 모의 이벤트로 검증했으며, 실제 채널의 설치와 빌더 배포 확인이 남아 있다. [Slack에서 시작하기](builder/knowledge/interaction.md) · [제휴 후 카카오톡 개발 방향](builder/kakao-group-playbook.md) · [기획서와 영상용 예고 장면](docs/kakao-preview.md)
+**이번 공모전의 팀 연동은 Slack 한 곳이다.** 12월 8일 BMA 빌더에 Agent v1.1.2와 MCP v1.1.1을 배포하고 두 번의 운영 호출로 대화 기억을 확인했다. Slack의 참여·질문·투표·분담은 모의 이벤트로 검증했으며 기존 앱의 실제 채널 연결이 남아 있다. [운영판과 Slack 팀방](builder/운영판-연결과-제출.md) · [제휴 후 카카오톡 개발 방향](builder/kakao-group-playbook.md) · [기획서와 영상용 예고 장면](docs/kakao-preview.md)
 
 **PC에서 미리 체험하기**　로컬 서버를 시작하고 **4인 영상팀으로 팀방 체험**을 누르거나 주소 끝에 `/#together`를 붙인다. 위쪽에서 가상 팀원으로 전환해 답하고 대표로 돌아와 투표를 연다. 기존 완성 예시 `/#example`과 달리 후보, 개인 응답, 회의 가능 시간은 비워 둔다. 시연용 주간 분담은 수정 가능한 초안이다.
 
@@ -18,7 +18,7 @@
 
 **개발 브랜치에서 체험하기** · 로컬 미리보기 첫 화면의 **4인 팀 예시로 둘러보기**를 누르면 [비 마이 에이전트 공모전](https://arena.aifactory.space/bemyagent)의 조선배 시연 영상 제작 예시가 열린다. 첫 화면에 공식 링크를 넣거나 공모전명과 연도가 표시된 요강 PDF를 한 개 올려도 된다. 네 명이 첫날 아이디어를 모은 뒤 시나리오, 웹툰 콘티와 원화, 실제 화면 녹화, 편집과 검수를 나눠 맡는다. **7일 일정**에서 하루 전 알림이 들어 있는 캘린더 파일을 받고, **웹툰·영상**에서 여섯 장면의 콘티, 촬영 대본, SRT 자막을 확인한다. 공모전의 영상 제한은 5분이고 예시 편집 목표는 3분이다. 기존 팀의 바로가기는 유지한다.
 
-이 버전은 운영 배포 전이다. 빌더의 Claude와 Knowledge, Microsoft Learn·DeepWiki의 공개 자료 조회, 날짜·계산기 카드와 Git으로 배포하는 조선배 도구 서버는 각각 따로 설정한다. [계정별 연결과 권한](builder/connections.md)과 [시연 순서](builder/acceptance.md)를 참고한다.
+운영판은 기본 Claude, 팀 운영 가이드 10개, 하네스 스킬 10개, 날짜·계산기, 세션 작업 공간과 빌더에 호스팅한 조선배 MCP를 사용한다. 외부 문서 검색 노드는 검수 과정에서 제외했다. [계정별 연결과 권한](builder/connections.md)과 [시연 순서](builder/acceptance.md)를 참고한다.
 
 조선배는 팀플 안내문을 읽고 팀원에게 빠진 조건을 물은 뒤 역할·일정·발표 계획을 제안한다. 공모전에서는 대회가 제공하는 에이전트 빌더에서 대화 지침을 설정하고 조선배를 제작·배포한다. 이 저장소의 MCP 서버는 빌더가 호출할 자료 읽기, 역할 분담, 일정 저장 도구를 제공한다.
 
@@ -30,14 +30,14 @@
 | --- | --- |
 | 이름 / Slug | 조선배 팀 프로젝트 / `joseonbae-mcp` (워크스페이스에서 사용 가능할 때) |
 | Git URL | `https://github.com/sincerelsj/joseonbae-mcp.git` |
-| 브랜치/ref | `main` |
+| 브랜치/ref | `codex/bma-20261208` · 운영 MCP v1.1.1 원본은 `54f7ec6` |
 | Dockerfile 경로 / 컨테이너 포트 | `Dockerfile` / `8000` |
 | 저장소 인증 토큰 | 사용자 GitHub의 fine-grained PAT를 이 비공개 저장소 하나에만 허용하고 `Contents: Read-only`로 설정해 빌더의 이 칸에 입력한다. [GitHub 토큰 발급 안내](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) |
 
 1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. 자원 수는 1로 시작한다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
-2. 서버에 배정된 주소를 확인한다. 서버 환경 변수 `JOSEONBAE_PUBLIC_ORIGIN`에는 빌더가 호출할 정확한 원점(예: `https://배정된호스트`, 경로 제외)을 넣는다. 도구 목록 조회에서 호스트 오류가 나면 빌더가 실제 전달하는 호스트와 설정값을 대조한다. SQLite 경로는 `/var/lib/joseonbae/projects.sqlite3`다. **해당 폴더를 재시작·재배포 뒤에도 보존하는 볼륨에 연결할 수 있는지** 확인한다. 공개 MCP 등록 가이드에는 영구 디스크 제공 여부가 명시돼 있지 않다. 플랫폼에서 지원하지 않으면 같은 이미지를 영구 디스크를 지원하는 서버에 올려 아래 외부 MCP 연결을 사용한다.
+2. 빌더 운영본에서는 `JOSEONBAE_DB=/tmp/joseonbae/projects.sqlite3`로 설정한다. 기본 경로에서는 저장에 실패했다. 임시 저장이므로 인스턴스를 한 개로 유지하고 교체나 재시작 전 팀 자료를 내보낸다. 장기 운영 전에는 플랫폼에서 허용한 영속 저장소와 복원 방법을 검증한다.
 3. MCP가 **운영 중**이면 조선배 Agent의 **MCP 도구** 카드에서 서버를 골라 **도구 세트 → 에이전트의 도구**에 잇는다. [지시문](builder-instructions.md)과 [Knowledge 10개](builder/knowledge)를 연결하고 Playground에서 시험한다. 같은 시험 프로젝트가 서버 재시작 후에도 열리는지 본다.
-4. Agent를 저장하고 **Agent 릴리즈 생성 → 검수 완료 → 배포하기**를 누른다. 운영 중인 Agent 릴리즈의 **공개 릴리즈 Endpoint → 호출 주소(POST)**를 복사해 실제 호출한 뒤 공모전 제출란에 넣는다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [운영 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints)
+4. Agent를 저장하고 **Agent 릴리즈 생성 → 검수 완료 → 배포하기**를 누른다. 운영 중인 Agent 릴리즈의 Endpoint 영역에서 기본 주소와 호출 예시의 전체 POST 주소를 확인한다. 최신 제출 폼에 제시된 형식을 따른다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [운영 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints)
 
 ## 공모전에서 시작하기
 
@@ -53,7 +53,7 @@
 
 1. 초대 메일 안내에 따라 비밀번호를 설정한 뒤 대표 계정으로 로그인한다. [공식 빌더](https://builder.be-myagent.ai)
 2. **첫 Agent 생성과 배포 → 튜토리얼**을 따라 빌더를 익힌다. 조선배는 **작업형 (세션 작업 공간)** 템플릿에서 시작한다. 세션 컨텍스트, Knowledge 검색 도구와 MCP 도구를 추가하고 에이전트 카드의 지시문에 한국어 대화 지침을 넣는다. [작업형 실습](https://docs.be-myagent.ai/provider-guide/flow/templates/workspace) · [조선배 지침](builder-instructions.md)
-3. 위 Git 방식으로 띄운 서버는 **운영 중** 상태에서 편집기의 MCP 도구로 선택한다. 기존에 운영하는 서버를 쓰는 팀은 공개 HTTPS `/mcp` 주소와 인증 헤더를 **리소스 → MCP Server → 외부 MCP 연결**에 입력한 뒤 **사용 가능** 상태에서 선택한다. [도구 연결 설정](#대회-빌더-연결)
+3. 위 Git 방식으로 띄운 서버가 **운영 중**이면 편집기의 MCP 도구로 선택한다. 빌더 외부 서버로 사용자 입력이 전송될 수 있는 검색 노드는 연결하지 않는다. [도구 연결 설정](builder/운영판-연결과-제출.md)
 4. Playground에서 과제 공지를 준 팀에 이미 적힌 조건을 다시 묻지 않는지, PPT 제출만 언급한 팀에는 구두 발표 여부를 확인하는지 시험한다. 발표가 있으면 제안한 구간별 시간의 합도 확인한다.
 5. 저장본으로 릴리즈를 만들고 운영자 보안 검수가 끝나면 직접 배포한다. 운영 API의 첫 응답에서 받은 `session_id`를 다음 요청에 보내 대화 기억과 파일 입출력을 시험한다. **릴리즈 운영 엔드포인트**, 기획서 PDF, 5분 이내 시연 영상 링크를 **12월 11일(금) 15:00 KST까지** 제출한다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [Endpoint 호출](https://docs.be-myagent.ai/provider-guide/testing/endpoints) · [공모전 제출 안내](https://arena.aifactory.space/bemyagent#dev)
 
