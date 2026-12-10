@@ -68,6 +68,20 @@ def db():
     return con
 
 
+def project_count():
+    """Teams in this instance's SQLite file, or None under PostgreSQL row security.
+
+    The Builder container keeps SQLite in /tmp, so a redeploy starts from zero teams.
+    """
+    if backend() != "sqlite":
+        return None
+    con = db()
+    try:
+        return con.execute("SELECT count(*) FROM projects").fetchone()[0]
+    finally:
+        con.close()
+
+
 @contextmanager
 def transaction(con, *, write=True):
     if isinstance(con, sqlite3.Connection):

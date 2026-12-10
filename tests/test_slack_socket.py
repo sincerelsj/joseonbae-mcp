@@ -1,9 +1,10 @@
 """Replay Slack SDK envelopes against the real project store, with every network write stubbed."""
+import asyncio
 import json
 import os
 from contextlib import closing
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -692,6 +693,21 @@ class SlackFlow(unittest.TestCase):
         with self.assertLogs(slack_socket.LOG, "WARNING"):
             hello(3)
         self.assertEqual(runtime.connections, 3)
+
+    def test_status_shows_when_the_server_started_and_how_many_teams_it_holds(self):
+        # A redeploy starts from an empty SQLite file. These two values make that visible.
+        before = api.slack_team_status()
+        self.assertEqual(before["projects"], 0)
+        api.create_project()
+        api.create_project()
+        status = api.slack_team_status()
+        self.assertEqual(status["projects"], 2)
+        self.assertEqual(status["server_started_at"], api.STARTED_AT)
+        started = datetime.fromisoformat(api.STARTED_AT)
+        self.assertIsNotNone(started.tzinfo)
+        health = json.loads(asyncio.run(api.health(None)).body)
+        self.assertEqual(health["started_at"], api.STARTED_AT)
+        self.assertNotIn("projects", health)  # /health is unauthenticated
 
     def test_wrong_workspace_fails_closed_without_token_in_status(self):
         runtime = slack_socket.Runtime(api)

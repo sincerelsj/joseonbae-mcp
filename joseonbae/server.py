@@ -3,7 +3,7 @@ from __future__ import annotations
 import hmac
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Annotated, Literal, get_args
 from urllib.parse import urlsplit
@@ -27,6 +27,8 @@ from .workflow import (KST, Brief, Long, Name, RolePreferences, Short, Slide, Ta
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Shown in status so a redeploy, which starts from an empty SQLite file, is easy to notice.
+STARTED_AT = datetime.now(timezone.utc).isoformat(timespec="seconds")
 WIDGET = "ui://joseonbae/project-room-v1.html"
 MIME = "text/html;profile=mcp-app"
 GuideTopic = Literal["meetings", "roles", "brainstorming", "schedule", "participation", "research", "review", "interaction", "production", "personal"]
@@ -370,6 +372,7 @@ def slack_team_status() -> dict:
     return {"configured": slack_room.enabled(), "connected": connected,
             "stage": "connected" if connected else slack_runtime.stage,
             "slack_connections": slack_runtime.connections,
+            "server_started_at": STARTED_AT, "projects": store.project_count(),
             "agent_configured": bool(os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY")),
             "personal": "팀 투표·역할 수락에는 개인 AI 연결이 필요 없습니다. 개인 Claude·ChatGPT에서 채널을 참고할 때만 직접 승인하세요.",
             "access": slack_socket.bot.access_guide()}
@@ -937,7 +940,7 @@ async def health(request):
             store.db().close()
     except Exception:
         return JSONResponse({"ok": False, "storage": "unavailable"}, status_code=503)
-    return JSONResponse({"ok": (ROOT / "build" / "project-room.html").is_file()})
+    return JSONResponse({"ok": (ROOT / "build" / "project-room.html").is_file(), "started_at": STARTED_AT})
 
 
 app = mcp.streamable_http_app()
