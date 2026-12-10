@@ -4,9 +4,18 @@ import json
 import re
 
 
+def _key_like(match):
+    # Access keys are random: they mix cases or contain digits. Lowercase words joined by hyphens,
+    # such as a GitHub repository name (full-stack-fastapi-template), stay readable.
+    run = match[0]
+    if re.search(r"\d", run) or (re.search(r"[a-z]", run) and re.search(r"[A-Z]", run)):
+        return "[가림]"
+    return run
+
+
 def clean(value):
-    text = re.sub(r"(?i)https?://\S+|[\w.+-]+@[\w.-]+|[A-Za-z0-9_-]{24,}|(?:xox[baprs]|xapp|sk)-\S+",
-                  "[가림]", str(value))
+    text = re.sub(r"(?i)https?://\S+|[\w.+-]+@[\w.-]+|(?:xox[baprs]|xapp|sk)-\S+", "[가림]", str(value))
+    text = re.sub(r"[A-Za-z0-9_-]{24,}", _key_like, text)
     return text.translate(str.maketrans({"<": "〈", ">": "〉", "@": "＠"}))
 
 
