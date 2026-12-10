@@ -19,6 +19,15 @@ class AgentGuidance(unittest.TestCase):
                 self.assertIn("client.js", archive.namelist())
                 self.assertIsNone(archive.testzip())
 
+    def test_starter_is_fetched_only_on_request(self):
+        # The Builder agent fetched the 20KB starter after a plain question because every
+        # answer mentions mini apps. Both the guidance and the tool say to call it only on request.
+        for mcp in (server.mcp, personal_http.mcp):
+            self.assertIn("직접 요청한 경우에만 get_miniapp_starter", mcp.instructions)
+            tool = next(t for t in asyncio.run(mcp.list_tools()) if t.name == "get_miniapp_starter")
+            self.assertIn("직접 요청했을 때만 호출", tool.description)
+            self.assertIn("안내만 할 때는 호출하지 않습니다", tool.description)
+
     def test_tone_is_personal_and_reversible(self):
         a, b = ("student-1","room"), ("student-2","room")
         with patch.dict(slack_bot._casual_until, {}, clear=True), patch.dict(os.environ, {"BMA_AGENT_API_KEY":""}):
