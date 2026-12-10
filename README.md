@@ -36,11 +36,11 @@
 | --- | --- |
 | 이름 / Slug | 조선배 팀 프로젝트 / `joseonbae-mcp` (워크스페이스에서 사용 가능할 때) |
 | Git URL | `https://github.com/sincerelsj/joseonbae-mcp.git` |
-| 브랜치/ref | `dev` · 릴리즈 내용에 배포한 커밋 해시를 적는다. 이전 운영 MCP v1.1.1 원본은 `54f7ec6` |
+| 브랜치/ref | `release` · 릴리즈 내용에 배포한 커밋 해시를 적는다. 이전 운영 MCP v1.1.1 원본은 `54f7ec6` |
 | Dockerfile 경로 / 컨테이너 포트 | `Dockerfile` / `8000` |
 | 저장소 인증 토큰 | 사용자 GitHub의 fine-grained PAT를 이 비공개 저장소 하나에만 허용하고 `Contents: Read-only`로 설정해 빌더의 이 칸에 입력한다. [GitHub 토큰 발급 안내](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) |
 
-**브랜치 역할** · `dev`는 작업과 빌더 배포의 기준이다. 이슈 단위로 고친 내용을 여기에 쌓는다. `release`는 `dev`에서 내보낼 시점을 옮겨 오는 브랜치로, push할 때만 OS별 CI가 돈다. `main`은 12월 7일 판에 머물러 있고, 검증을 마친 `dev`를 병합해 안정판으로 쓴다. `codex/*`는 이전 실험과 배포 기록으로만 보관한다.
+**브랜치 역할** · `dev`는 작업 기준이다. 이슈 단위로 고친 내용을 여기에 쌓는다. `release`는 `dev`에서 내보낼 시점을 옮겨 오는 브랜치로, push할 때만 OS별 CI가 돌고 **빌더 MCP 서버가 이 브랜치를 빌드한다**(`git push origin dev:release` → CI 통과 확인 → 빌더에서 MCP 릴리즈 생성). `main`은 12월 7일 판에 머물러 있고, 검증을 마친 `dev`를 병합해 안정판으로 쓴다. `codex/*`는 이전 실험과 배포 기록으로만 보관한다.
 
 1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. 자원 수는 1로 시작한다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
 2. 빌더 운영본에서는 `JOSEONBAE_DB=/tmp/joseonbae/projects.sqlite3`로 설정한다. 기본 경로에서는 저장에 실패했다. 임시 저장이므로 인스턴스를 한 개로 유지하고 교체나 재시작 전 팀 자료를 내보낸다. 장기 운영 전에는 플랫폼에서 허용한 영속 저장소와 복원 방법을 검증한다.
