@@ -64,6 +64,8 @@ def decode(req, team, channel, bot_id):
             return
         user = ev.get("user")
         command = html.unescape(text.replace(mention, "", 1)).strip()
+        # Slack's list mode puts a bullet before the mention ("• @조선배 대화 정리"); it is not part of the command.
+        command = re.sub(r"^[•◦▪‣·*\-\s]+", "", command)
         message_id = body["event_id"]
         data = ("mention", [], {"value": command})
         if ev.get("files") and command in ("","자료","자료 공유","자료 등록"):

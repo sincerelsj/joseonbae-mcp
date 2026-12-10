@@ -157,6 +157,19 @@ class SlackFlow(unittest.TestCase):
         self.assertNotIn("봇 카드", " ".join(slack_conversation.recent(TEAM, CHANNEL)))
         self.assertNotIn("대화 정리", " ".join(slack_conversation.recent(TEAM, CHANNEL)))
 
+    def test_command_sent_as_a_bullet_item_is_still_a_command(self):
+        # Slack's list mode sends "• <@bot> 대화 정리 ". The bullet must not turn it into a free question.
+        self.join(self.mention(0, "시작 팀"), 0, "하늘")
+        self.say(0, "나는 발표 맡을게", "800.1")
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
+                                    "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:
+            self.answered(post)
+            card = self.feed("events_api", {"team_id": TEAM, "event_id": "evt-bullet", "event": {
+                "type": "app_mention", "channel": CHANNEL, "user": USERS[0], "text": f"• <@{BOT}> 대화 정리 "}})
+        self.assertIn("대화 정리 · 확정 전 제안", card["text"])
+        self.assertIn("팀 목표", self.feed("events_api", {"team_id": TEAM, "event_id": "evt-bullet2", "event": {
+            "type": "app_mention", "channel": CHANNEL, "user": USERS[0], "text": f"- <@{BOT}> 현황"}})["text"])
+
     def test_summary_explains_a_missing_history_scope(self):
         self.join(self.mention(0, "시작 팀"), 0, "하늘")
         self.web.conversations_history.side_effect = SlackApiError("missing", {"ok": False, "error": "missing_scope"})
