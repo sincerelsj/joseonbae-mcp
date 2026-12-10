@@ -88,13 +88,15 @@ def finish(team, channel, sid, index, status, now, delay=None):
     update(team, channel, mark)
 
 
-def local_channel(web, channel):
+def local_channel(web, channel, bot_id=None):
     info = web.conversations_info(channel=channel)["channel"]
     return (
         info.get("id") == channel
-        and info.get("is_member")
         and info.get("is_shared") is False
-        and not any(info.get(k) for k in ("is_archived", "is_ext_shared", "is_pending_ext_shared"))
+        and not any(info.get(k) for k in ("is_im", "is_mpim", "is_archived", "is_ext_shared", "is_pending_ext_shared"))
+        and (info.get("is_member") is True or (
+            "is_member" not in info and info.get("is_private") and bot_id and still_member(web, channel, bot_id)
+        ))
     )
 
 
@@ -178,7 +180,7 @@ def notify(web, team, channel, pid, item, i, now):
     return "sent"
 
 
-def tick(primary_web, primary_team, channels, now=None):
+def tick(primary_web, primary_team, channels, now=None, primary_bot=None):
     for team, channel in due_rooms(now or agenda.clock()):
         for _ in range(24):
             at = now or agenda.clock()
@@ -198,7 +200,7 @@ def tick(primary_web, primary_team, channels, now=None):
                     )
                 status = (
                     notify(web, team, channel, pid, item, index, at)
-                    if web and local_channel(web, channel)
+                    if web and local_channel(web, channel, primary_bot if team == primary_team else None)
                     else "skipped"
                 )
             except SlackApiError as exc:

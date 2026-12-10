@@ -38,7 +38,8 @@ class ChannelAgenda(unittest.TestCase):
         )
         self.now = datetime(2030, 2, 1, 10, 0, tzinfo=KST)
         self.enterContext(patch.object(slack_agenda, "clock", side_effect=lambda: self.now))
-        self.listener = slack_socket.Listener(server, T, (C,), B)
+        self.channels = slack_room.InvitedChannels()
+        self.listener = slack_socket.Listener(server, T, self.channels, B)
         self.client = MagicMock()
         self.web = self.client.web_client
         self.web.conversations_info.return_value = {
@@ -128,7 +129,7 @@ class ChannelAgenda(unittest.TestCase):
     def team(self):
         invite = self.invite()
         self.assertIsNone(self.invite())
-        guide = self.submit(0, self.click(0, invite, "이 채널에서 시작"), {"title": "웹툰 영상팀"})
+        guide = self.submit(0, self.click(0, invite, "이 채널에서 팀 시작"), {"title": "웹툰 영상팀"})
         for i, name in enumerate(NAMES):
             self.submit(i, self.click(i, guide, "팀원 참여"), {"value": name})
         self.ident = slack_room.Identity(T, C, USERS[0])
@@ -157,7 +158,7 @@ class ChannelAgenda(unittest.TestCase):
     def run_clock(self, now):
         self.now = now
         self.web.reset_mock()
-        slack_delivery.tick(self.web, T, (C,), self.now)
+        slack_delivery.tick(self.web, T, self.channels, self.now, primary_bot=B)
         return [x.kwargs for x in self.web.chat_postMessage.call_args_list]
 
     def test_invite_intake_four_approvals_countdown_and_copy(self):

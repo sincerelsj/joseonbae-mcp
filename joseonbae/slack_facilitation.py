@@ -184,15 +184,7 @@ def handle(web, who, trigger, room, op, args, values):
             )
         if room:
             return intake_card(room["project"]), False
-        return (
-            cards.card(
-                "팀플을 어디까지 진행했나요?",
-                "팀을 연 뒤 지난 작업물, 공지 링크나 메모를 받을게요. "
-                "자료가 없어도 시작할 수 있어요. 기존 빌더 팀의 대표는 ‘@joseonbae 연결’을 사용해 주세요.",
-                [("이 채널에서 시작", "newroom")],
-            ),
-            False,
-        )
+        return cards.start_here(), False
     if op == "newroom":
         if values is None:
             return show("우리 팀 시작", [field("title", "팀 또는 프로젝트 이름", 120)], "팀 열기")

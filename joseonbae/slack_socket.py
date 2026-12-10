@@ -136,6 +136,9 @@ class Listener:
             if not incoming:
                 return
             who, message_id, data = incoming
+            if (team == self.team and isinstance(self.channel, slack_room.InvitedChannels)
+                    and not slack_delivery.local_channel(web, who.channel, self.bot_id)):
+                return
             if not slack_room.first_delivery(message_id):
                 return
             if data[0] == "dmreply":
@@ -212,6 +215,8 @@ class Listener:
                     return slack_facilitation.handle(web,who,trigger,room,"dmprefs",[room["project"]],None)
                 return cards.card("내 알림 설정", "팀 일정 메시지에서 더보기 → 나중에 알림을 선택하고 시각을 정하세요. "
                                   "메뉴가 없으면 기기 캘린더를 사용하세요. 지금 등록된 알림은 없어요."), True
+            if not cmd and not room:
+                return cards.start_here(), True
             if not cmd or cmd in ("도움", "도움말"):
                 return cards.card("조선배 사용법", bot.HELP), True
             if bot.contest_url(rest if word == "자료" else cmd):
@@ -233,7 +238,7 @@ class Listener:
                 return cards.card("빌더 프로젝트 이어가기", "대표만 눌러 주세요. 연결 후 이 채널에서 팀의 질문과 일정, "
                                   "역할이 보일 수 있어요.", [("연결 코드 입력", "link")]), True
             if not room:
-                return cards.card("팀을 먼저 열어 주세요", bot.HELP), True
+                return cards.start_here(), True
             pid = room["project"]
             if cmd in ("팀 일정","회의 일정","팀 스케줄","일정 제안","진행 정리","자료 받기","자료 접수","자료","첨부 자료"):
                 flow = "agenda" if cmd in ("팀 일정","회의 일정","팀 스케줄","일정 제안") else "intake"
@@ -311,14 +316,14 @@ class Runtime:
                     return
                 self.stage = "socket_connect"
                 self.client = SocketModeClient(app_token=os.environ["SLACK_APP_TOKEN"], web_client=web)
-                channels = slack_room.allowed_channels(os.environ["SLACK_CHANNEL_ID"])
+                channels = slack_room.allowed_channels(os.getenv("SLACK_CHANNEL_ID"))
                 listener = Listener(self.api, team, channels, info["user_id"])
                 self.client.socket_mode_request_listeners.append(listener)
                 self.client.connect()
                 self.stage = "socket_started"
                 while not self.stop.is_set():
                     try:
-                        slack_delivery.tick(web, team, channels)
+                        slack_delivery.tick(web, team, channels, primary_bot=info["user_id"])
                     except Exception as exc:
                         LOG.warning("Slack scheduler unavailable (%s)", type(exc).__name__)
                     self.stop.wait(15)

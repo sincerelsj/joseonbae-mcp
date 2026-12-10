@@ -123,6 +123,11 @@ def advice(title, answer, actions=()):
     return content
 
 
+def start_here():
+    return card("이 채널에서 팀을 시작할까요?", "팀 이름을 입력하면 채널 구성원이 각자 참여할 수 있어요.",
+                [("이 채널에서 팀 시작", "newroom")])
+
+
 def welcome(pid, linked=False):
     how = "대표가 따로 보낸 내 초대 코드" if linked else "팀에서 부를 이름"
     return card("조선배 · 팀원부터 만나요", f"대표도 한 명씩 ‘참여하기’를 눌러 {how}를 입력해 주세요.\n"

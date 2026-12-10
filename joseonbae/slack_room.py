@@ -11,22 +11,30 @@ from . import store
 from .workflow import Brief, Member, merge_brief, names
 
 
+class InvitedChannels:
+    """Candidate IDs only. Slack membership is checked before reading or sending team data."""
+
+    def __contains__(self, channel):
+        return isinstance(channel, str) and bool(re.fullmatch(r"[CG][A-Z0-9]{8,15}", channel))
+
+
 def enabled():
+    primary = os.getenv("SLACK_CHANNEL_ID")
     return os.getenv("JOSEONBAE_SLACK_SOCKET") == "1" and all(
-        os.getenv(k) for k in ("SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "SLACK_CHANNEL_ID", "SLACK_TEAM_ID")
-    ) and bool(re.fullmatch(r"[CG][A-Z0-9]{8,15}", os.environ["SLACK_CHANNEL_ID"])) and bool(
+        os.getenv(k) for k in ("SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "SLACK_TEAM_ID")
+    ) and (not primary or primary in InvitedChannels()) and bool(
         re.fullmatch(r"T[A-Z0-9]{8,15}", os.environ["SLACK_TEAM_ID"]))
 
 
 def allowed_channels(primary):
-    """Explicit opt-in only. No discovery, wildcard or new workspace authorization."""
+    """Use invited channels by default. Keep explicit channel lists for restricted installations."""
     extra = os.getenv("SLACK_EXTRA_CHANNEL_IDS", "").strip()
     if not extra:
-        return (primary,)
+        return InvitedChannels()
     additional = [item.strip() for item in extra.split(",")]
     if len(additional) > 20 or not all(re.fullmatch(r"[CG][A-Z0-9]{8,15}", item) for item in additional):
         raise ValueError("추가 채널은 최대 20개의 Slack 채널 ID만 쉼표로 구분해 주세요.")
-    return tuple(dict.fromkeys([primary, *additional]))
+    return tuple(dict.fromkeys(([primary] if primary else []) + additional))
 
 
 SLACK_SCHEMA = """
@@ -89,7 +97,9 @@ def prepare_link(key):
         pid = r.pid
         if r.state.get("video_example"):
             raise ValueError("가상 팀원 예시는 실제 Slack 채널과 연결할 수 없어요.")
-    channel = os.environ["SLACK_CHANNEL_ID"]
+    channel = os.getenv("SLACK_CHANNEL_ID")
+    if not channel:
+        raise ValueError("기존 빌더 팀을 인계할 기본 채널이 설정되지 않았어요. 새 Slack 팀은 초대한 채널에서 시작할 수 있어요.")
     code = secrets.token_urlsafe(18)
     with transaction() as con:
         team = os.environ["SLACK_TEAM_ID"]
