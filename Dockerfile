@@ -30,4 +30,5 @@ EXPOSE 8000
 CMD ["python", "-m", "joseonbae.server"]
 
 FROM runtime AS submission
+ENV JOSEONBAE_DB=/tmp/joseonbae/projects.sqlite3
 CMD ["python", "-m", "joseonbae.submission"]

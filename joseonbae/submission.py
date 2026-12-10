@@ -3,7 +3,7 @@ import os
 import re
 
 
-DATABASE = "/var/lib/joseonbae/projects.sqlite3"
+DATABASE = "/tmp/joseonbae/projects.sqlite3"
 EXCLUDED_TOOLS = ("sync_notion", "import_drive_reference", "configure_connections", "book_team_meeting")
 
 
@@ -34,4 +34,5 @@ def main():
 
 
 if __name__ == "__main__":
+    os.umask(0o077)
     main()
