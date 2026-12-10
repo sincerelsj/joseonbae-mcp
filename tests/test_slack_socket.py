@@ -589,6 +589,27 @@ class SlackFlow(unittest.TestCase):
         self.assertIn("내 초대 코드를 입력해 주세요", linked)
         self.assertNotIn("이름를", new_team)
 
+    def test_clean_hides_keys_but_keeps_long_repository_names(self):
+        import hashlib, secrets
+        for _ in range(300):
+            self.assertEqual(slack_cards.clean(secrets.token_urlsafe(24)), "[가림]")
+        self.assertEqual(slack_cards.clean(hashlib.sha256(b"x").hexdigest()), "[가림]")
+        self.assertEqual(slack_cards.clean("xoxb-1234-abcd"), "[가림]")
+        self.assertEqual(slack_cards.clean("fastapi/full-stack-fastapi-template"), "fastapi/full-stack-fastapi-template")
+
+    def test_github_link_in_slack_shows_role_candidates(self):
+        from test_github_repo import github
+        self.join(self.mention(0, "시작 컵 지도"), 0, "하늘")
+        with github():
+            card = self.mention(0, "자료 <https://github.com/team/cups|cups>")
+        self.assertIn("GitHub team/cups를 읽었어요", card["text"])
+        body = json.dumps(card, ensure_ascii=False)
+        for area in ("화면·프론트엔드", "서버·API", "테스트·품질"):
+            self.assertIn(area, body)
+        with github(404):
+            card = self.mention(0, "자료 <https://github.com/team/secret>")
+        self.assertIn("공개 저장소를 찾지 못했어요", json.dumps(card, ensure_ascii=False))
+
     def test_followups_reuse_only_the_same_person_and_practice_session(self):
         with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
                                     "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:

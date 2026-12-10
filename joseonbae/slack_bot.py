@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import slack_cards as cards, store, video_example, workflow, alignment
+from . import slack_cards as cards, store, video_example, workflow, alignment, github_repo
 from .workflow import Brief, KST, RolePreferences, Task, Slide
 from .tool_boundary import data_only, unsafe, REJECTED
 
@@ -590,6 +590,17 @@ def action(api, identity, room, op, args, values=None):
             if not text or len(text) > 1500:
                 raise ValueError("‘자료’ 뒤에 팀과 공유할 메모나 링크를 1,500자 안으로 적어 주세요.")
             link = re.fullmatch(r"<?(https://[^>|\s]+)(?:\|[^>]+)?>?", text)
+            if link and github_repo.parse(link[1]):
+                done = asyncio.run(api.add_reference_link(key, link[1], "GitHub 저장소")).structuredContent
+                owner, name = github_repo.parse(link[1])
+                wanted = f"https://github.com/{owner}/{name}"
+                repo = next((r for r in done["references"] if r.get("source_url") == wanted and "github_areas" in r), None)
+                if not repo:
+                    return cards.card("GitHub 링크를 보관했어요", done.get("connection_notice", "")), True
+                rows = "\n".join(f"• {a['area']} · {a['work']} · 파일 {a['files']}개" for a in repo["github_areas"][:6])
+                return cards.card(f"{repo['name']}를 읽었어요",
+                                  "폴더·파일 구성으로 본 역할 후보예요. 팀원 희망과 맞춰 정해요.\n" + (rows or "구분할 영역을 찾지 못했어요."),
+                                  [("내 역할", "prefs", pid), ("분담 초안", "draft", pid)]), False
             if link:
                 api.add_reference(key, "Slack 공유 링크", url=link[1])
             else:

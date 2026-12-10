@@ -17,7 +17,7 @@ from pydantic import Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
-from . import notion, slack, store, workspace, video_example, team_check
+from . import github_repo, notion, slack, store, workspace, video_example, team_check
 from . import slack_room, slack_socket, alignment, team_access, miniapp_api
 from .production import Scene, production_files
 from .references import preview_reference, public_link, reference
@@ -822,8 +822,27 @@ async def import_drive_reference(project_key: str, file_id: str, title: Short = 
 
 @tool(external=True)
 async def add_reference_link(project_key: str, url: str, name: Short = "참고 링크") -> types.CallToolResult:
-    """비 마이 에이전트 공식 요강과 연결한 Google 파일은 내용을 확인하고, 그 외 링크는 북마크로 보관합니다."""
+    """비 마이 에이전트 공식 요강, 공개 GitHub 저장소(폴더 구조·열린 이슈·README와 역할 후보), 연결한 Google 파일은 내용을 확인하고, 그 외 링크는 북마크로 보관합니다."""
     url = public_link(url)
+    if github_repo.parse(url):
+        try:
+            info = await github_repo.read(url)
+        except ValueError as exc:
+            add_reference(project_key, name if name != "참고 링크" else "GitHub 저장소", url=url)
+            return result(project_key, str(exc), show_notice=True)
+        ref = reference(f"GitHub {info['owner']}/{info['repo']}", text=info["text"])
+        ref["source_url"] = info["url"]
+        ref["github_areas"] = info["areas"]
+        with store.room(project_key, write=True) as r:
+            refs = r.state["references"]
+            refs[:] = [x for x in refs if x.get("source_url") != info["url"]]
+            if len(refs) >= 30:
+                raise ValueError("이 프로젝트는 자료 30개까지 보관합니다.")
+            refs.append(ref)
+            r.state["brief"]["reference_status"] = "provided"
+        areas = ", ".join(a["area"] for a in info["areas"]) or "확인된 영역 없음"
+        return result(project_key, f"GitHub {info['owner']}/{info['repo']}를 읽었어요. 역할 후보: {areas}. "
+                      "팀원 희망과 맞춰 분담 초안을 만들 수 있어요.", show_notice=True)
     file_id = workspace.drive_file_id(url)
     with store.room(project_key) as r:
         can_read = r.role == "owner" and file_id and workspace.capabilities(r.pid)["drive_enabled"]
