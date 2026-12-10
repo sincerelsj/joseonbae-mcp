@@ -603,8 +603,10 @@ class SlackFlow(unittest.TestCase):
         self.assertEqual(manifest["display_information"]["name"], "조선배")
         self.assertEqual(manifest["features"]["bot_user"]["display_name"], "joseonbae")
         self.assertEqual(set(manifest["oauth_config"]["scopes"]["bot"]),
-                         {"app_mentions:read", "chat:write", "channels:read", "groups:read", "files:read", "im:write"})
-        self.assertEqual(set(manifest["settings"]["event_subscriptions"]["bot_events"]), {"app_mention", "member_joined_channel"})
+                         {"app_mentions:read", "chat:write", "channels:read", "groups:read", "files:read", "im:write", "channels:history", "groups:history"})
+        # #10: channel history scopes and message events let Joseonbae read the team channel.
+        self.assertEqual(set(manifest["settings"]["event_subscriptions"]["bot_events"]),
+                         {"app_mention", "member_joined_channel", "message.channels", "message.groups"})
         self.assertTrue(manifest["settings"]["socket_mode_enabled"])
         self.assertTrue(manifest["settings"]["interactivity"]["is_enabled"])
         self.assertTrue(slack_room.enabled())
