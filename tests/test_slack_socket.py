@@ -581,6 +581,13 @@ class SlackFlow(unittest.TestCase):
         self.assertIn("• 완료\n• 막힘", response["blocks"][1]["text"]["text"])
         self.assertTrue(response["blocks"][1]["text"]["verbatim"])
 
+    def test_welcome_uses_the_right_object_particle(self):
+        new_team = json.dumps(slack_cards.welcome("p1"), ensure_ascii=False)
+        linked = json.dumps(slack_cards.welcome("p1", linked=True), ensure_ascii=False)
+        self.assertIn("팀에서 부를 이름을 입력해 주세요", new_team)
+        self.assertIn("내 초대 코드를 입력해 주세요", linked)
+        self.assertNotIn("이름를", new_team)
+
     def test_followups_reuse_only_the_same_person_and_practice_session(self):
         with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
                                     "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:

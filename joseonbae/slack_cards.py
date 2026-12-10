@@ -129,8 +129,9 @@ def start_here():
 
 
 def welcome(pid, linked=False):
-    how = "대표가 따로 보낸 내 초대 코드" if linked else "팀에서 부를 이름"
-    return card("조선배 · 팀원부터 만나요", f"대표도 한 명씩 ‘참여하기’를 눌러 {how}를 입력해 주세요.\n"
+    # Keep the object particle with each phrase: 이름 takes 을, 코드 takes 를.
+    how = "대표가 따로 보낸 내 초대 코드를" if linked else "팀에서 부를 이름을"
+    return card("조선배 · 팀원부터 만나요", f"대표도 한 명씩 ‘참여하기’를 눌러 {how} 입력해 주세요.\n"
                 "팀에 공유할 내용만 적어 주세요. 채널의 일반 대화는 읽지 않아요.\n"
                 "정해진 목표가 있으면 바로 입력하세요. 의견이 더 필요할 때만 첫 질문을 열어 보세요.",
                 [("참여하기", "join", pid), ("자료·진행 상황", "intake", pid), ("목표와 기간", "brief", pid), ("첫 질문", "ask", pid)])
