@@ -60,6 +60,8 @@ class GoalScheduleTests(unittest.TestCase):
         text = files["03-회의/회의록.md"]
         for thing in ("당시 팀 목표","부담 확인","자막 색","새 대사 반영","11:30"):
             self.assertIn(thing,text)
+        # Readers treat an unknown TZID as their own local time, so timed events must be UTC.
+        self.assertNotIn("TZID=", files["04-일정/팀일정.ics"])
         events = Calendar.from_ical(files["04-일정/팀일정.ics"]).walk("VEVENT")
         for title,expected in (("프로젝트 제출","15:00"), ("4컷 교체","11:30"), ("회의 후속","17:30")):
             e = next(e for e in events if title in str(e["SUMMARY"]))

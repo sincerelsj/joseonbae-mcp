@@ -89,6 +89,10 @@ def calendar_text(state, project_id, rows, meetings, alarms):
     stamp = datetime.fromisoformat(created).astimezone(timezone.utc)
 
     def add(uid, start, end, title, description, alarm_at=None):
+        # A fixed +09:00 offset is written as TZID="UTC+09:00" without VTIMEZONE, which readers
+        # treat as their own local time. Write instants in UTC so every calendar app agrees.
+        if isinstance(start, datetime):
+            start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
         event = Event()
         for name, value in (("uid", uid + "@joseonbae"), ("dtstamp", stamp), ("dtstart", start),
                             ("dtend", end), ("summary", title), ("description", description)):

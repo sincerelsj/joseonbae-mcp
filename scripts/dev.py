@@ -98,6 +98,10 @@ def serve(args) -> None:
 
 
 def main() -> None:
+    # Windows consoles and CI runners may default to cp1252, which cannot print Korean.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="조선배 로컬 개발 도구")
     commands = parser.add_subparsers(dest="command", required=True)
 
