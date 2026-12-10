@@ -608,6 +608,44 @@ class SlackFlow(unittest.TestCase):
             self.mention(0, "연습 다시")
             self.assertNotIn("session_id", post.call_args.kwargs["json"])
 
+    def test_ended_builder_session_is_dropped_and_retried_once(self):
+        def answer(session, text):
+            reply = MagicMock(status_code=200)
+            reply.json.return_value = {"session_id": session, "outputs": [{"outputs": [
+                {"results": {"message": {"text": text}}}]}]}
+            return reply
+
+        def ended():
+            # Builder answers 409 "세션이 끝났습니다" for a session past its 6h idle / 24h life.
+            reply = MagicMock(status_code=409)
+            reply.raise_for_status.side_effect = slack_bot.httpx.HTTPStatusError(
+                "409", request=MagicMock(), response=reply)
+            return reply
+
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
+                                    "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:
+            self.mention(0, "연습")
+            post.side_effect = [answer("old", "첫 답")]
+            self.mention(0, "연습 첫 컷은?")
+
+            post.side_effect = [ended(), answer("new", "새 세션 답")]
+            reply = self.mention(0, "연습 다음은?")
+            first, retry = post.call_args_list[-2:]
+            self.assertEqual(first.kwargs["json"]["session_id"], "old")
+            self.assertNotIn("session_id", retry.kwargs["json"])
+            self.assertIn("새 세션 답", str(reply))
+
+            post.side_effect = [answer("new", "이어진 답")]
+            self.mention(0, "연습 그다음은?")
+            self.assertEqual(post.call_args.kwargs["json"]["session_id"], "new")
+
+            # A second 409 is not retried again: two calls, then the usual fallback.
+            calls = post.call_count
+            post.side_effect = [ended(), ended()]
+            reply = self.mention(0, "연습 또 다음은?")
+            self.assertEqual(post.call_count, calls + 2)
+            self.assertIn("빌더 답변을 확인할 수 없어요", str(reply))
+
     def test_wrong_workspace_fails_closed_without_token_in_status(self):
         runtime = slack_socket.Runtime(api)
         with patch.object(api, "slack_runtime", runtime), patch.object(slack_socket, "WebClient") as web, \

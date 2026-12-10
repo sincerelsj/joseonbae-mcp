@@ -249,6 +249,15 @@ def consult(view, question, session_scope=None, *, alignment_context=None):
     try:
         response = httpx.post(url, headers={"x-api-key": token}, timeout=60, follow_redirects=False,
                               json=data)
+        if response.status_code == 409 and "session_id" in data:
+            # The Builder ends sessions 6h after the last request or 24h after creation and then
+            # answers 409. Forget that handle and ask once more in a new session.
+            with _lock:
+                if _sessions.get(session_scope, (None,))[0] == data["session_id"]:
+                    del _sessions[session_scope]
+            data = {k: v for k, v in data.items() if k != "session_id"}
+            response = httpx.post(url, headers={"x-api-key": token}, timeout=60, follow_redirects=False,
+                                  json=data)
         response.raise_for_status()
         result = response.json()
         answer = result["outputs"][0]["outputs"][0]["results"]["message"]["text"]
