@@ -4,15 +4,42 @@
     "description": "팀이 고른 Slack 채널에서 의견과 투표, 역할, 일정을 관리합니다."
   },
   "features": {
-    "bot_user": {"display_name": "joseonbae", "always_online": false}
+    "bot_user": {
+      "display_name": "joseonbae",
+      "always_online": false
+    }
   },
   "oauth_config": {
-    "redirect_urls": ["https://pilot.example.org/slack/oauth/callback"],
-    "scopes": {"bot": ["app_mentions:read", "chat:write", "channels:read", "groups:read", "files:read", "im:write"]}
+    "redirect_urls": [
+      "https://pilot.example.org/slack/oauth/callback"
+    ],
+    "scopes": {
+      "bot": [
+        "app_mentions:read",
+        "chat:write",
+        "channels:history",
+        "groups:history",
+        "channels:read",
+        "groups:read",
+        "files:read",
+        "im:write"
+      ]
+    }
   },
   "settings": {
-    "event_subscriptions": {"bot_events": ["app_mention", "member_joined_channel", "app_uninstalled", "tokens_revoked"]},
-    "interactivity": {"is_enabled": true},
+    "event_subscriptions": {
+      "bot_events": [
+        "app_mention",
+        "member_joined_channel",
+        "message.groups",
+        "message.channels",
+        "app_uninstalled",
+        "tokens_revoked"
+      ]
+    },
+    "interactivity": {
+      "is_enabled": true
+    },
     "socket_mode_enabled": true,
     "org_deploy_enabled": false,
     "token_rotation_enabled": false

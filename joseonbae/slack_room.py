@@ -171,6 +171,15 @@ class Identity:
         return pid
 
     def start(self, title="", code=None):
+        pid = self._start(title, code)
+        # Starting a team turns on conversation memory for the channel; the welcome card says so (#10).
+        # Done after the room transaction: SQLite allows one writer at a time.
+        from . import slack_conversation
+        if not slack_conversation.reading(self.team, self.channel):
+            slack_conversation.set_reading(self.team, self.channel, True)
+        return pid
+
+    def _start(self, title="", code=None):
         with transaction() as con:
             current = self._room(con)
             if current:

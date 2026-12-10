@@ -14,6 +14,8 @@
       "bot": [
         "app_mentions:read",
         "chat:write",
+        "channels:history",
+        "groups:history",
         "channels:read",
         "groups:read",
         "files:read",
@@ -25,7 +27,9 @@
     "event_subscriptions": {
       "bot_events": [
         "app_mention",
-        "member_joined_channel"
+        "member_joined_channel",
+        "message.groups",
+        "message.channels"
       ]
     },
     "interactivity": {

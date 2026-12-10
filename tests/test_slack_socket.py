@@ -79,6 +79,89 @@ class SlackFlow(unittest.TestCase):
     def join(self, start, i, name):
         return self.submit(i, self.click(i, start, "참여하기"), value=name)
 
+    def say(self, i, text, ts, **extra):
+        """A plain channel message (not a mention). Joseonbae stores it silently or ignores it."""
+        return self.feed("events_api", {"team_id": TEAM, "event_id": f"msg{self.n}", "event": dict(
+            {"type": "message", "channel": CHANNEL, "user": USERS[i], "text": text, "ts": ts}, **extra)})
+
+    def answered(self, post, text="좋아요. 발표와 자료 조사 담당을 먼저 확인해 볼까요?"):
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {"session_id": "s", "outputs": [{"outputs": [
+            {"results": {"message": {"text": text}}}]}]}
+
+    def test_channel_conversation_is_read_after_start_and_forgotten_when_off(self):
+        from joseonbae import slack_conversation
+        recent = lambda: slack_conversation.recent(TEAM, CHANNEL, self.actor(0).lookup()["project"])
+        self.assertIsNone(self.say(0, "아직 팀 시작 전 대화", "100.1"))
+        start = self.mention(0, "시작 컵 지도")
+        self.assertIn("대화를 읽고 정리를 도와요", start["text"])
+        self.join(start, 0, "하늘")
+        self.join(start, 1, "바다")
+        self.assertIsNone(self.say(0, "나는 발표 맡을게", "200.1"))
+        self.assertIsNone(self.say(1, f"<@{USERS[0]}> 그럼 나는 자료 조사", "200.2"))
+        self.assertIsNone(self.say(2, "봇 메시지", "200.3", bot_id="B1"))
+        self.assertIsNone(self.say(2, "수정한 메시지", "200.4", subtype="message_changed"))
+        self.assertEqual(recent(), ["하늘: 나는 발표 맡을게", "바다: @하늘 그럼 나는 자료 조사"])
+
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
+                                    "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:
+            self.answered(post)
+            self.mention(1, "그럼 다음엔 뭐 해?")
+            prompt = post.call_args.kwargs["json"]["input_value"]
+            self.assertIn("최근 채널 대화", prompt)
+            self.assertIn("바다: ＠하늘 그럼 나는 자료 조사", prompt)  # clean() keeps @ from becoming a mention
+            self.assertIn("제안은 결정이 아니고", prompt)
+            for uid in USERS:
+                self.assertNotIn(uid, prompt)
+            summary = self.mention(0, "대화 정리")
+            self.assertIn("대화 정리 · 확정 전 제안", summary["text"])
+            labels = [b["text"]["text"] for block in summary["blocks"] for b in block.get("elements", [])]
+            self.assertEqual(labels, ["회의록 작성", "분담 초안"])
+            self.assertIn("결정 후보", post.call_args.kwargs["json"]["input_value"])
+        # Summaries are proposals: nothing became a decision or a plan.
+        with self.actor(0).access(self.actor(0).lookup()["project"]) as key:
+            self.assertIsNone(api.get_project(key).structuredContent["plan"])
+
+        self.assertIn("대화 읽기를 껐어요", self.mention(1, "대화 읽기 끄기")["text"])
+        self.assertEqual(recent(), [])
+        self.assertIsNone(self.say(0, "끈 뒤의 대화", "300.1"))
+        self.assertEqual(recent(), [])
+        self.assertIn("팀 대표가 켤 수 있어요", self.mention(1, "대화 읽기 켜기")["text"])
+        self.assertIn("대화 읽기를 켰어요", self.mention(0, "대화 읽기 켜기")["text"])
+        self.say(1, "다시 켠 뒤의 대화", "400.1")
+        self.assertEqual(recent(), ["바다: 다시 켠 뒤의 대화"])
+
+    def test_mention_in_a_thread_is_answered_in_that_thread(self):
+        self.join(self.mention(0, "시작 팀"), 0, "하늘")
+        reply = self.feed("events_api", {"team_id": TEAM, "event_id": "evt-thread", "event": {
+            "type": "app_mention", "channel": CHANNEL, "user": USERS[0], "text": f"<@{BOT}> 현황",
+            "ts": "500.2", "thread_ts": "500.1"}})
+        self.assertEqual(reply["thread_ts"], "500.1")
+
+    def test_summary_backfills_from_history_after_a_restart(self):
+        from joseonbae import slack_conversation
+        self.join(self.mention(0, "시작 팀"), 0, "하늘")
+        self.web.conversations_history.return_value = {"messages": [
+            {"type": "message", "user": USERS[0], "text": "재시작 전에 한 말", "ts": "600.2"},
+            {"type": "message", "user": BOT, "bot_id": "B1", "text": "봇 카드", "ts": "600.1"}]}
+        with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
+                                    "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:
+            self.answered(post)
+            self.feed("events_api", {"team_id": TEAM, "event_id": "evt-sum", "event": {
+                "type": "app_mention", "channel": CHANNEL, "user": USERS[0], "text": f"<@{BOT}> 대화 정리"}},
+                expected_attempts=2)
+            self.assertIn("하늘: 재시작 전에 한 말", post.call_args.kwargs["json"]["input_value"])
+        self.assertNotIn("봇 카드", " ".join(slack_conversation.recent(TEAM, CHANNEL)))
+
+    def test_conversation_memory_keeps_only_the_latest_messages(self):
+        from joseonbae import slack_conversation
+        self.join(self.mention(0, "시작 팀"), 0, "하늘")
+        with patch.object(slack_conversation, "KEEP_MESSAGES", 3):
+            for n in range(6):
+                self.say(0, f"메시지 {n}", f"700.{n}")
+        self.assertEqual([line.split(": ")[1] for line in slack_conversation.recent(TEAM, CHANNEL)],
+                         ["메시지 3", "메시지 4", "메시지 5"])
+
     def test_access_guidance_is_private_even_before_joining(self):
         query = ("다른 학교 4인 팀이야. 우리 Slack에는 조선배 앱이 없고 자료도 없어. "
                  "개인 Claude나 ChatGPT에 빌더 운영 주소만 넣으면 바로 팀 투표가 돼?")
@@ -591,8 +674,10 @@ class SlackFlow(unittest.TestCase):
 
     def test_clean_hides_keys_but_keeps_long_repository_names(self):
         import hashlib, secrets
-        for _ in range(300):
+        for _ in range(3000):
             self.assertEqual(slack_cards.clean(secrets.token_urlsafe(24)), "[가림]")
+        # A key with "sk-" inside must be hidden whole, not from "sk-" onward.
+        self.assertEqual(slack_cards.clean("4Lt388ah9EPZCLsk-Ab12Cd34Ef56Gh78"), "[가림]")
         self.assertEqual(slack_cards.clean(hashlib.sha256(b"x").hexdigest()), "[가림]")
         self.assertEqual(slack_cards.clean("xoxb-1234-abcd"), "[가림]")
         self.assertEqual(slack_cards.clean("fastapi/full-stack-fastapi-template"), "fastapi/full-stack-fastapi-template")

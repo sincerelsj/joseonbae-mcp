@@ -6,6 +6,7 @@ import logging
 import os
 import random
 import re
+import time
 from threading import Event, Thread
 
 from pydantic import ValidationError
@@ -14,7 +15,7 @@ from slack_sdk.errors import SlackApiError
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.socket_mode.response import SocketModeResponse
 
-from . import slack_cards as cards, slack_bot as bot, slack_room, slack_facilitation, slack_delivery, store
+from . import slack_cards as cards, slack_bot as bot, slack_room, slack_facilitation, slack_delivery, store, slack_conversation
 
 LOG = logging.getLogger(__name__)
 COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "ask", "목표": "brief",
@@ -44,6 +45,17 @@ def decode(req, team, channel, bot_id):
                 inviter=None
             return (slack_room.Identity(team,channel,inviter or bot_id), f"{team}:{channel}:{body['event_id']}",
                     ("invited",[],{"inviter":inviter}))
+        if ev.get("type") == "message":
+            # Plain channel messages are kept as conversation memory when the team allows it (#10).
+            # A mention also arrives as a message event; that copy is what gets stored.
+            if ev.get("channel_type") == "im" or not slack_conversation.readable(ev):
+                return
+            user = ev["user"]
+            message_id = body["event_id"]
+            data = ("observe", [], {"event": ev})
+            if user and user != bot_id and re.fullmatch(r"[UW][A-Z0-9]{8,15}", user):
+                return slack_room.Identity(team, channel, user), f"{team}:{channel}:{message_id}", data
+            return
         if ev.get("type") != "app_mention" or ev.get("bot_id") or ev.get("subtype") not in (None,"file_share"):
             return
         text = ev.get("text", "")
@@ -117,6 +129,20 @@ def decode(req, team, channel, bot_id):
 class Listener:
     def __init__(self, api, team, channel, bot_id):
         self.api, self.team, self.channel, self.bot_id = api, team, channel, bot_id
+        self._local = {}  # channel -> (is a local, joined channel, expiry) for conversation messages
+
+    def _local_channel(self, web, channel, observe):
+        # Every chat message would otherwise call conversations.info. Cache it for plain messages only.
+        if observe:
+            hit = self._local.get(channel)
+            if hit and hit[1] > time.monotonic():
+                return hit[0]
+        ok = slack_delivery.local_channel(web, channel, self.bot_id)
+        if observe:
+            if len(self._local) > 500:
+                self._local.clear()
+            self._local[channel] = (ok, time.monotonic() + 600)
+        return ok
 
     def __call__(self, client, req):
         # Slack expects an ACK within 3 seconds, before DB, Agent or Web API work.
@@ -137,11 +163,19 @@ class Listener:
             if not incoming:
                 return
             who, message_id, data = incoming
+            observe = data[0] == "observe"
+            if observe and not slack_conversation.reading(who.team, who.channel):
+                return
             if (team == self.team and isinstance(self.channel, slack_room.InvitedChannels)
-                    and not slack_delivery.local_channel(web, who.channel, self.bot_id)):
+                    and not self._local_channel(web, who.channel, observe)):
                 return
             if not slack_room.first_delivery(message_id):
                 return
+            if data[0] == "observe":
+                slack_conversation.record(who.team, who.channel, data[2]["event"])
+                return
+            # Answer a mention inside a thread in that thread.
+            thread = (req.payload.get("event") or {}).get("thread_ts") if req.type == "events_api" else None
             if data[0] == "dmreply":
                 reply = slack_facilitation.dm_reply(who,data[1],data[2]["direct"])
                 if reply:
@@ -157,6 +191,8 @@ class Listener:
                 return
             content, private = response
             def send(message):
+                if thread:
+                    message = dict(message, thread_ts=thread)
                 if private:
                     return web.chat_postEphemeral(channel=who.channel, user=who.user, parse="none", **message)
                 return web.chat_postMessage(channel=who.channel, mrkdwn=False, parse="none",
@@ -216,6 +252,15 @@ class Listener:
                     return slack_facilitation.handle(web,who,trigger,room,"dmprefs",[room["project"]],None)
                 return cards.card("내 알림 설정", "팀 일정 메시지에서 더보기 → 나중에 알림을 선택하고 시각을 정하세요. "
                                   "메뉴가 없으면 기기 캘린더를 사용하세요. 지금 등록된 알림은 없어요."), True
+            if cmd in ("대화 읽기 끄기", "대화 읽기 중지"):
+                slack_conversation.set_reading(who.team, who.channel, False)
+                return cards.card("대화 읽기를 껐어요", "이 채널에서 읽어 둔 대화도 지웠어요. 멘션한 메시지만 읽어요. "
+                                  "다시 켜려면 팀 대표가 ‘@joseonbae 대화 읽기 켜기’를 보내 주세요."), False
+            if cmd == "대화 읽기 켜기":
+                if not room or room["creator"] != who.user:
+                    raise ValueError("팀 대표가 켤 수 있어요. 팀을 먼저 시작해 주세요.")
+                slack_conversation.set_reading(who.team, who.channel, True)
+                return cards.card("대화 읽기를 켰어요", slack_conversation.NOTICE), False
             if not cmd and not room:
                 return cards.start_here(), True
             if not cmd or cmd in ("도움", "도움말"):
@@ -287,7 +332,7 @@ class Listener:
             return
         if not room:
             raise ValueError("팀을 먼저 열어 주세요.")
-        return bot.action(self.api, who, room, op, args, values)
+        return bot.action(self.api, who, room, op, args, values, web=web)
 
 
 class Runtime:
