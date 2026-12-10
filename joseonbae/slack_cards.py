@@ -4,18 +4,22 @@ import json
 import re
 
 
-def _key_like(match):
+PRIVATE = re.compile(r"https?://\S+|[\w.+-]+@[\w.-]+|(?P<run>[A-Za-z0-9_-]{24,})|(?:xox[baprs]|xapp|sk)-\S+",
+                     re.IGNORECASE)
+
+
+def _private(match):
+    # One pass, leftmost match first: a whole key is hidden even if "sk-" appears inside it.
     # Access keys are random: they mix cases or contain digits. Lowercase words joined by hyphens,
     # such as a GitHub repository name (full-stack-fastapi-template), stay readable.
-    run = match[0]
-    if re.search(r"\d", run) or (re.search(r"[a-z]", run) and re.search(r"[A-Z]", run)):
-        return "[가림]"
-    return run
+    run = match["run"]
+    if run and not (re.search(r"\d", run) or (re.search(r"[a-z]", run) and re.search(r"[A-Z]", run))):
+        return run
+    return "[가림]"
 
 
 def clean(value):
-    text = re.sub(r"(?i)https?://\S+|[\w.+-]+@[\w.-]+|(?:xox[baprs]|xapp|sk)-\S+", "[가림]", str(value))
-    text = re.sub(r"[A-Za-z0-9_-]{24,}", _key_like, text)
+    text = PRIVATE.sub(_private, str(value))
     return text.translate(str.maketrans({"<": "〈", ">": "〉", "@": "＠"}))
 
 
@@ -133,7 +137,8 @@ def advice(title, answer, actions=()):
 
 
 def start_here():
-    return card("이 채널에서 팀을 시작할까요?", "팀 이름을 입력하면 채널 구성원이 각자 참여할 수 있어요.",
+    return card("이 채널에서 팀을 시작할까요?", "팀 이름을 입력하면 채널 구성원이 각자 참여할 수 있어요.\n"
+                "팀을 시작하면 조선배가 이 채널 대화를 읽고 정리를 도와요. 원하지 않으면 ‘대화 읽기 끄기’를 보내 주세요.",
                 [("이 채널에서 팀 시작", "newroom")])
 
 
@@ -141,7 +146,7 @@ def welcome(pid, linked=False):
     # Keep the object particle with each phrase: 이름 takes 을, 코드 takes 를.
     how = "대표가 따로 보낸 내 초대 코드를" if linked else "팀에서 부를 이름을"
     return card("조선배 · 팀원부터 만나요", f"대표도 한 명씩 ‘참여하기’를 눌러 {how} 입력해 주세요.\n"
-                "팀에 공유할 내용만 적어 주세요. 채널의 일반 대화는 읽지 않아요.\n"
+                "조선배가 이 채널 대화를 읽고 정리를 도와요. 확정은 각자 버튼으로 해요. 끄기: ‘대화 읽기 끄기’\n"
                 "정해진 목표가 있으면 바로 입력하세요. 의견이 더 필요할 때만 첫 질문을 열어 보세요.",
                 [("참여하기", "join", pid), ("자료·진행 상황", "intake", pid), ("목표와 기간", "brief", pid), ("첫 질문", "ask", pid)])
 
