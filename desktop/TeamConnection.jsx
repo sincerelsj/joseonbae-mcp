@@ -22,7 +22,7 @@ export function TeamConnection({origin="", bridge, onBookmark}) {
   const task=mine.find(t=>t.id===selected);
   let server="";
   try {server=teamOrigin(target);} catch {}
-  const buildPrompt="첨부한 조선배 미니앱 스타터의 openapi.json과 client.js를 사용해 우리 팀 웹앱을 만들어 줘. 팀 목표와 내 다음 업무를 먼저 보여 주고, 일정과 회의록은 필요할 때 열게 해 줘. 코드는 앱의 비공개 입력란에서만 받고 내 업무나 아이디어를 저장하기 전에 팀에 보일 내용을 확인받아 줘.";
+  const buildPrompt="연결된 조선배의 get_miniapp_starter를 호출해 ZIP을 받고, 그 안의 openapi.json과 client.js를 사용해 우리 팀 웹앱을 만들어 줘. 팀 목표와 내 다음 업무를 먼저 보여 주고, 일정과 회의록은 필요할 때 열게 해 줘. 코드는 앱의 비공개 입력란에서만 받고 내 업무나 아이디어를 저장하기 전에 팀에 보일 내용을 확인받아 줘.";
   const context=team&&["팀 · "+team.title+" ("+team.team_code+")","팀 미니앱 · "+server+"/miniapp/#team="+team.team_code,"목표 · "+(team.goal.purpose||"미정"),
     "내 별칭 · "+team.me,"기준 판 · "+team.revision,...mine.map(t=>"내 업무 · "+t.title+" · "+t.due+" · "+(t.status||"초안")),
     ...(withMeetings?team.meetings.flatMap(m=>m.decisions.map(d=>"회의 결정 · "+d)):[]),
@@ -60,7 +60,7 @@ export function TeamConnection({origin="", bridge, onBookmark}) {
       <div className="actions"><button disabled={busy} onClick={()=>run(async()=>setTeam(await client.read()))}>최신 팀 기록</button>
         <button disabled={busy} onClick={()=>run(async()=>{await client.disconnect();setClient(null);setTeam(null);setDraft("");choose("");setNotice("개인 연결을 해제했어요.");})}>연결 해제</button></div></>}
     <details><summary>내 AI로 미니앱 만들기</summary>
-      <p>개인 패키지의 joseonbae-miniapp-starter.zip을 풀고 openapi.json과 client.js를 내 AI에 첨부하세요. 같은 폴더의 index.html이 데모 화면이에요.</p>
+      <p>연결한 AI에 “조선배 미니앱 스타터 줘”라고 해 보세요. MCP에서 ZIP을 바로 받을 수 있어요. 같은 폴더의 index.html이 데모 화면이에요.</p>
       {server&&<a href={server+"/miniapp/starter.zip"} target="_blank" rel="noreferrer">내 앱용 스타터 받기 ↗</a>}
       <label>제작 요청문<textarea value={buildPrompt} readOnly rows={3}/></label>
       {bridge.ask&&<button disabled={busy} onClick={()=>run(async()=>{await bridge.ask(buildPrompt);setNotice("제작 요청문을 내 대화에 전달했어요.");})}>내 AI에 제작 요청</button>}

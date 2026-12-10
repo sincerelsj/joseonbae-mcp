@@ -198,6 +198,17 @@ function draw() {
       if(m.next_check_at)line.append(el("p","다음 확인 · "+m.next_check_at.slice(0,16).replace("T"," "),"dim"));panel.append(line);
     }if(!team.meetings.length)empty(panel,"팀에서 회의 결정을 기록하면 여기에 보여요.");
   }
+  const hint=el("section",undefined,"lead");
+  const steps={"개요":team.plan_id?"내 담당과 기한을 전체 일정에서 확인하세요.":"팀원과 목표를 먼저 정하고, 함께 의견을 받을 때는 Slack에서 조선배를 초대하세요.",
+    "업무":"내 결과를 공유한 뒤 다음 마감과 다른 팀원의 작업을 확인하세요.",
+    "일정":"내 가능 시간을 공유하고 확정된 일정은 개인 캘린더에 알림을 등록하세요.",
+    "회의록":"이번 회의 결정마다 담당자와 확인일이 있는지 업무 목록에서 확인하세요."};
+  hint.append(el("h2","다음 단계"),el("p",steps[tab]));
+  const destination=tab==="회의록"?"업무":tab==="일정"?"개요":"일정";
+  hint.append(button(destination+" 보기",()=>{tab=destination;draw();}));
+  const create=el("details");create.append(el("summary","이 단계에 맞는 미니앱 만들기"),
+    el("p","연결한 Codex나 Claude에 ‘조선배 미니앱 스타터를 받아 이 화면을 만들어 줘’라고 요청하세요."));
+  hint.append(create);panel.append(hint);
   const settings=el("details",undefined,"group");settings.append(el("summary","팀 연결"),
     el("p","팀 코드 · "+team.team_code,"meta"),button("이 앱 연결 해제",async()=>{
       await client.disconnect();team=null;client=null;draft.clear();tab="개요";login();message.textContent="이 앱의 개인 연결을 해제했어요.";

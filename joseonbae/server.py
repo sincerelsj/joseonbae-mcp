@@ -39,7 +39,9 @@ public_origin = os.getenv("JOSEONBAE_PUBLIC_ORIGIN", "").rstrip("/")
 if public_origin:
     hosts.append(urlsplit(public_origin).netloc)
     origins.append(public_origin)
-mcp = ProjectMCP("조선배", instructions=INSTRUCTIONS, stateless_http=True, json_response=True,
+from .agent_guidance import AGENT_GUIDANCE, get_miniapp_starter, next_action
+
+mcp = ProjectMCP("조선배", instructions=INSTRUCTIONS+" "+AGENT_GUIDANCE, stateless_http=True, json_response=True,
               transport_security=TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins))
 
 
@@ -48,6 +50,8 @@ def tool(*, read=False, external=False, widget=True):
     return mcp.tool(meta=metadata, annotations=types.ToolAnnotations(readOnlyHint=read,
                     destructiveHint=False, openWorldHint=external), structured_output=False)
 
+
+mcp.tool(annotations=types.ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))(get_miniapp_starter)
 
 def result(key, notice="", *, show_notice=False):
     v = data_only(store.view(key))
@@ -159,6 +163,7 @@ def result(key, notice="", *, show_notice=False):
         lines.append("이 팀에 설정된 서비스 · " + ", ".join(available))
     for meeting in v["team_meetings"]:
         lines.append(f"확정한 팀 회의 · {meeting['start']} ~ {meeting['end']}")
+    lines.append(next_action(v))
     return types.CallToolResult(content=[types.TextContent(type="text", text="\n".join(filter(None, lines)))], structuredContent=v)
 
 

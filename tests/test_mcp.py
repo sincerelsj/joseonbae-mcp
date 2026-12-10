@@ -664,7 +664,7 @@ class BrowserTests(unittest.TestCase):
         package = Path(__file__).resolve().parents[1] / "build" / "joseonbae.mcpb"
         async def inspect(directory):
             with ZipFile(package) as z:
-                self.assertEqual(set(z.namelist()),{"manifest.json","server.cjs","personal.html","THIRD-PARTY-NOTICES.txt"})
+                self.assertEqual(set(z.namelist()),{"manifest.json","server.cjs","personal.html","THIRD-PARTY-NOTICES.txt","starter.zip"})
                 manifest=json.loads(z.read("manifest.json"))
                 z.extractall(directory)
             cfg=manifest["server"]["mcp_config"]
@@ -676,6 +676,12 @@ class BrowserTests(unittest.TestCase):
                     self.assertEqual(init.serverInfo.version,manifest["version"])
                     offered={t.name:t for t in (await session.list_tools()).tools}
                     self.assertEqual(set(offered),{t["name"] for t in manifest["tools"]})
+                    self.assertIn("모든 응답",init.instructions)
+                    starter=await session.call_tool("get_miniapp_starter",{})
+                    import base64
+                    from io import BytesIO
+                    with ZipFile(BytesIO(base64.b64decode(starter.content[1].resource.blob))) as downloaded:
+                        self.assertEqual(json.loads(downloaded.read("openapi.json"))["openapi"],"3.1.0")
                     tool=offered["open_joseonbae"]
                     self.assertTrue(offered["connection_guide"].annotations.readOnlyHint)
                     guide=await session.call_tool("connection_guide",{"destination":"Slack"})

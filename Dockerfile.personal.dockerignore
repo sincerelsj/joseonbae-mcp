@@ -14,4 +14,6 @@
 !joseonbae/personal_http.py
 !joseonbae/miniapp_origin.py
 !miniapp/
-!miniapp/client.js
+!miniapp/*
+!joseonbae/agent_guidance.py
+!joseonbae/miniapp_package.py

@@ -12,6 +12,8 @@ WORKDIR /app
 RUN pip install --no-cache-dir mcp==1.30.0
 COPY joseonbae/personal_http.py ./joseonbae/personal_http.py
 COPY joseonbae/miniapp_origin.py ./joseonbae/miniapp_origin.py
+COPY joseonbae/agent_guidance.py joseonbae/miniapp_package.py ./joseonbae/
+COPY miniapp/ ./miniapp/
 COPY --from=ui /src/build/personal.html ./build/personal.html
 ENV HOST=0.0.0.0 PORT=8000 PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001

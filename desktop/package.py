@@ -10,7 +10,7 @@ from joseonbae.miniapp_package import ASSETS, starter_zip
 out = root / "build"
 (out / "joseonbae-miniapp-starter.zip").write_bytes(starter_zip())
 (out / "joseonbae-miniapp-openapi.json").write_bytes((ASSETS / "openapi.json").read_bytes())
-files = {"manifest.json": root / "desktop" / "manifest.json",
+files = {"starter.zip": out / "joseonbae-miniapp-starter.zip", "manifest.json": root / "desktop" / "manifest.json",
          "server.cjs": out / "desktop-server.cjs",
          "personal.html": out / "personal.html", "THIRD-PARTY-NOTICES.txt": out / "desktop-notices.txt"}
 with ZipFile(out / "joseonbae.mcpb", "w") as archive:
