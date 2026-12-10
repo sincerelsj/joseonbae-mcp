@@ -42,7 +42,9 @@ def confirmed_meetings(state):
     for item in [*state.get("team_meetings", {}).values(), *state.get("bookings", {}).values()]:
         if item.get("status") == "confirmed":
             entries[(item["start"], item["end"])] = item
-    return sorted(entries.values(), key=lambda item: item["start"])
+    from .slack_agenda import public_context
+    agreed = [s for s in public_context(state)["sessions"] if s["status"]=="확정"]
+    return sorted([*entries.values(),*agreed], key=lambda item: item["start"])
 
 
 def deadlines(state):
@@ -120,8 +122,9 @@ def calendar_text(state, project_id, rows, meetings, alarms):
     for item in meetings:
         start = datetime.fromisoformat(item["start"]).astimezone(timezone.utc)
         end = datetime.fromisoformat(item["end"]).astimezone(timezone.utc)
-        add(f"{project_id}-{int(start.timestamp() * 1000)}-{int(end.timestamp() * 1000)}", start, end,
-            (state["brief"].get("title") or "팀플") + " 회의", item.get("url") or "")
+        uid = item.get("id") or f"{int(start.timestamp() * 1000)}-{int(end.timestamp() * 1000)}"
+        add(f"{project_id}-{uid}", start, end, item.get("title") or (state["brief"].get("title") or "팀플")+" 회의",
+            item.get("url") or "")
     return cal.to_ical().decode("utf-8")
 
 

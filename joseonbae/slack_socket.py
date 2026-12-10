@@ -13,7 +13,7 @@ from slack_sdk.errors import SlackApiError
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.socket_mode.response import SocketModeResponse
 
-from . import slack_cards as cards, slack_bot as bot, slack_room, store
+from . import slack_cards as cards, slack_bot as bot, slack_room, slack_facilitation, slack_delivery, store
 
 LOG = logging.getLogger(__name__)
 COMMANDS = {"참여": "join", "현황": "status", "역할": "prefs", "질문": "ask", "목표": "brief",
@@ -33,10 +33,17 @@ def decode(req, team, channel, bot_id):
     if req.type == "events_api":
         ev = body.get("event") or {}
         channel = ev.get("channel")
-        if (ev.get("type") != "app_mention" or ev.get("bot_id") or ev.get("subtype")
-                or body.get("is_ext_shared_channel") or body.get("team_id") != team
+        if (body.get("is_ext_shared_channel") or body.get("team_id") != team
                 or ev.get("team", team) != team or channel not in channels
                 or not body.get("event_id")):
+            return
+        if ev.get("type") == "member_joined_channel" and ev.get("user") == bot_id:
+            inviter=ev.get("inviter","")
+            if not re.fullmatch(r"[UW][A-Z0-9]{8,15}",inviter or "") or inviter==bot_id:
+                inviter=None
+            return (slack_room.Identity(team,channel,inviter or bot_id), f"{team}:{channel}:{body['event_id']}",
+                    ("invited",[],{"inviter":inviter}))
+        if ev.get("type") != "app_mention" or ev.get("bot_id") or ev.get("subtype") not in (None,"file_share"):
             return
         text = ev.get("text", "")
         mention = f"<@{bot_id}>"
@@ -46,6 +53,8 @@ def decode(req, team, channel, bot_id):
         command = html.unescape(text.replace(mention, "", 1)).strip()
         message_id = body["event_id"]
         data = ("mention", [], {"value": command})
+        if ev.get("files") and command in ("","자료","자료 공유","자료 등록"):
+            data = ("mention",[],{"value":"첨부 자료","files":[f.get("id") for f in ev["files"] if isinstance(f,dict)]})
     elif req.type == "interactive":
         actor = body.get("user") or {}
         user = actor.get("id")
@@ -53,13 +62,27 @@ def decode(req, team, channel, bot_id):
             return
         if body["type"] == "block_actions":
             channel = (body.get("channel") or {}).get("id")
-            if channel not in channels:
-                return
             item = body["actions"][0]
+            if item.get("action_id")=="jb_alternative_date" and channel in channels:
+                block = re.fullmatch(r"jb-date:([a-f0-9]{14}):([a-f0-9]{12})",item.get("block_id",""))
+                selected = item.get("selected_date","")
+                if not block or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",selected) or not re.fullmatch(r"[UW][A-Z0-9]{8,15}",user or "") or user==bot_id:
+                    return
+                return (slack_room.Identity(team,channel,user),f"{team}:{channel}:{user}:{item['action_ts']}:date",
+                        ("alternate",[block[1],block[2],selected],None))
             match = re.fullmatch(r"jb_([a-z]+)_\d+", item["action_id"])
             if not match:
                 return
-            data = (match[1], json.loads(item["value"]), None)
+            args = json.loads(item["value"])
+            if match[1] == "dmreply":
+                if not isinstance(args,list) or len(args)!=5 or args[0] not in channels or not re.fullmatch(r"D[A-Z0-9]{8,15}",channel or ""):
+                    return
+                direct, channel = channel, args[0]
+                data = ("dmreply",args[1:],{"direct":direct})
+            else:
+                if channel not in channels:
+                    return
+                data = (match[1],args,None)
             message_id = f"{user}:{item['action_ts']}:{item['action_id']}"
         elif body["type"] == "view_submission":
             view = body["view"]
@@ -69,8 +92,14 @@ def decode(req, team, channel, bot_id):
             if target not in channels:
                 return
             channel = target
-            values = {name: (field["entry"].get("value") or field["entry"].get("selected_date") or "").strip()
-                      for name, field in view["state"]["values"].items()}
+            values = {}
+            for name, field in view["state"]["values"].items():
+                entry=field["entry"]
+                if entry.get("type")=="file_input":
+                    values[name]=[f.get("id") if isinstance(f,dict) else f for f in (entry.get("files") or [])]
+                else:
+                    values[name]=(entry.get("value") or entry.get("selected_date") or entry.get("selected_time")
+                                  or (entry.get("selected_option") or {}).get("value") or "").strip()
             source = view["state"]["values"].get("sources", {}).get("entry", {})
             if source.get("type") == "multi_static_select":
                 values["sources"] = ", ".join(o["value"] for o in source.get("selected_options") or []) or "없음"
@@ -108,6 +137,11 @@ class Listener:
                 return
             who, message_id, data = incoming
             if not slack_room.first_delivery(message_id):
+                return
+            if data[0] == "dmreply":
+                reply = slack_facilitation.dm_reply(who,data[1],data[2]["direct"])
+                if reply:
+                    web.chat_postMessage(channel=data[2]["direct"],text=reply,parse="none",mrkdwn=False)
                 return
             try:
                 response = self.respond(web, who, req.payload.get("trigger_id"), *data)
@@ -153,6 +187,8 @@ class Listener:
                 bot.clear_practice(who)
                 return bot.practice(), False
         room = who.lookup()
+        if op in slack_facilitation.OPS:
+            return slack_facilitation.handle(web,who,trigger,room,op,args,values)
         if op == "personal":
             return bot.personal_card(who, room, args), True
         if op == "contest":
@@ -169,6 +205,8 @@ class Listener:
             if cmd in ("개인 AI", "내 AI", "Claude", "ChatGPT", "내 의견"):
                 return bot.personal_card(who, room), True
             if cmd == "알림":
+                if room:
+                    return slack_facilitation.handle(web,who,trigger,room,"dmprefs",[room["project"]],None)
                 return cards.card("내 알림 설정", "팀 일정 메시지에서 더보기 → 나중에 알림을 선택하고 시각을 정하세요. "
                                   "메뉴가 없으면 기기 캘린더를 사용하세요. 지금 등록된 알림은 없어요."), True
             if not cmd or cmd in ("도움", "도움말"):
@@ -194,6 +232,11 @@ class Listener:
             if not room:
                 return cards.card("팀을 먼저 열어 주세요", bot.HELP), True
             pid = room["project"]
+            if cmd in ("팀 일정","회의 일정","팀 스케줄","일정 제안","진행 정리","자료 받기","자료 접수","자료","첨부 자료"):
+                flow = "agenda" if cmd in ("팀 일정","회의 일정","팀 스케줄","일정 제안") else "intake"
+                if cmd=="첨부 자료" and values.get("files"):
+                    return slack_facilitation.handle(web,who,trigger,room,"upload",[pid],values)
+                return slack_facilitation.handle(web,who,trigger,room,flow,[pid],None)
             op = COMMANDS.get(cmd, COMMANDS.get(word, "consult") if word in ("질문", "자료") else "consult")
             args = [pid]
             if op == "consult":
@@ -267,7 +310,12 @@ class Runtime:
                 self.client.socket_mode_request_listeners.append(listener)
                 self.client.connect()
                 self.stage = "socket_started"
-                self.stop.wait()
+                while not self.stop.is_set():
+                    try:
+                        slack_delivery.tick(web, team, channels)
+                    except Exception as exc:
+                        LOG.warning("Slack scheduler unavailable (%s)", type(exc).__name__)
+                    self.stop.wait(15)
             except Exception as exc:
                 self.stage += "_failed"
                 LOG.warning("Slack initial connection failed (%s)", type(exc).__name__)

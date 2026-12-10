@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "조선배 팀 공유 v1 · 대상 팀이 선택된 공유 초안",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "share_id", "team_ref", "kind", "summary"],
+  "properties": {
+    "format": { "const": "joseonbae.team-share.v1" },
+    "share_id": { "type": "string", "format": "uuid" },
+    "team_ref": { "type": "string", "minLength": 1, "maxLength": 80, "description": "팀 선택 화면이 부여한 비밀이 아닌 참조값. 접근 권한은 별도로 확인한다." },
+    "kind": { "enum": ["idea", "work_update", "help_request", "change_request"] },
+    "audience": {
+      "enum": ["team_only", "team_and_personal_ai"], "default": "team_only",
+      "description": "작성자가 고른 공유 범위. 수신 서비스는 생략 시 팀 안에서만 사용하고 팀 정책도 확인한다."
+    },
+    "summary": { "type": "string", "pattern": "\\S", "maxLength": 240 },
+    "task_id": { "$ref": "#/$defs/task_id" },
+    "basis": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "개인 작업을 시작할 때 확인한 팀 계획 기준" },
+    "expected_version": { "type": "integer", "minimum": 0, "description": "수정 전 내 업무의 공유본 버전. 첫 공유는 0" },
+    "sources": {
+      "type": "array", "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["task_id", "version"],
+        "properties": {
+          "task_id": { "$ref": "#/$defs/task_id" },
+          "version": { "type": "integer", "minimum": 1, "maximum": 99999999 }
+        }
+      }
+    },
+    "target": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "artifact": {
+      "type": "object", "additionalProperties": false, "required": ["label"],
+      "description": "사용자가 공유 대상으로 선택한 결과물. 팀 자료가 이미 등록된 경우 참조값을 연결한다.",
+      "properties": {
+        "label": { "type": "string", "pattern": "\\S", "maxLength": 120 },
+        "team_file_ref": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "seconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+    "request": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "팀에 원하는 응답 또는 지원" },
+    "proposed_due_at": { "type": "string", "format": "date-time", "description": "변경을 제안한 시각. 시간대 포함" }
+  },
+  "$defs": {
+    "task_id": { "type": "string", "pattern": "^[1-9][0-9]{0,2}$" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "idea" } } },
+      "then": { "properties": { "summary": { "maxLength": 60 } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "work_update" } } },
+      "then": { "required": ["task_id", "basis", "expected_version", "sources"] }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["help_request", "change_request"] } } },
+      "then": { "required": ["request"] }
+    },
+    {
+      "if": { "required": ["proposed_due_at"] },
+      "then": { "properties": { "kind": { "const": "change_request" } } }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["idea", "help_request", "change_request"] } } },
+      "then": { "properties": { "expected_version": false, "sources": false, "seconds": false } }
+    }
+  ],
+  "examples": [
+    {
+      "format": "joseonbae.team-share.v1",
+      "share_id": "394ea33a-d597-43b9-81b7-31d979cafe2c",
+      "team_ref": "film-team-example",
+      "kind": "work_update",
+      "audience": "team_and_personal_ai",
+      "task_id": "3",
+      "basis": "72c51adc2190e794",
+      "expected_version": 1,
+      "summary": "조장에게 몰린 편집을 팀원이 나눠 맡는 장면까지 3분 편집본에 넣었어요.",
+      "sources": [{ "task_id": "2", "version": 2 }],
+      "target": "시연 영상",
+      "artifact": { "label": "시연편집-v2.mp4" },
+      "seconds": 180,
+      "request": "4컷 대사의 달라진 문장을 확인해 주세요."
+    }
+  ]
+}

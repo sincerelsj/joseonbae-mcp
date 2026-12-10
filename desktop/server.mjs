@@ -13,9 +13,10 @@ const uri = "ui://joseonbae/personal-"+version+".html";
 const server = new McpServer({name, version});
 server.registerTool("connection_guide", {
   description:"개인 앱이나 Slack에서 시작한 사용자가 다음 앱으로 이어가는 방법을 안내합니다.",
+  annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,idempotentHint:true},
   inputSchema:{destination:z.enum(["Slack","Claude","ChatGPT","다른 도구"])},
 }, async ({destination})=>({content:[{type:"text",text:destination==="Slack"
-  ?"팀 채널에 조선배가 있으면 ‘현황’으로 시작하세요. 새 워크스페이스라면 빌더 조선배에 ‘내 Slack 설치 링크’를 요청하세요. 지금 공유할 목표나 결정 한 줄을 골라 팀에 입력하세요."
+  ?"팀 채널에 조선배가 있으면 ‘현황’으로 시작하세요. ‘자료 받기’에서 공지·파일을 공유하고 ‘팀 일정’에서 활동과 시간을 확인하세요. 새 워크스페이스라면 빌더 조선배에 ‘내 Slack 설치 링크’를 요청하세요. 개인 일정은 개인 메모리에 보관할 수 있어요."
   :destination+"에서 본인 계정으로 사용할 커넥터가 보이면 대상과 권한을 확인해 승인하세요. Slack의 ‘내 AI 맥락’ 또는 직접 고른 팀 목표·담당·기한을 가져오고, 결과 중 팀에 공유할 부분만 확인해 돌려주세요. 커넥터가 없으면 같은 내용을 복사해서 진행할 수 있어요."}]}));
 registerAppResource(server, "내 팀플", uri, {}, async () => ({
   contents:[{uri, mimeType:RESOURCE_MIME_TYPE, text:html, _meta:{ui:{csp:{connectDomains:[],resourceDomains:[]}}}}],

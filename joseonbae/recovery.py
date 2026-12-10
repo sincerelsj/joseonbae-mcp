@@ -61,6 +61,21 @@ def copy_database(source, target, *, restore=False):
                         dest.execute("DELETE FROM credentials WHERE kind='invite'")
                         if dest.execute("SELECT 1 FROM sqlite_master WHERE name='slack_links'").fetchone():
                             dest.execute("DELETE FROM slack_links")
+                        if dest.execute("SELECT 1 FROM sqlite_master WHERE name='slack_agenda_rooms'").fetchone():
+                            from .slack_agenda import close
+                            # An old snapshot cannot attest to a later delivery or revocation.
+                            for pid, payload in dest.execute("SELECT id,state FROM projects").fetchall():
+                                state = json.loads(payload)
+                                group = state.get("facilitation")
+                                if not group:
+                                    continue
+                                group["dm"] = {}
+                                for item in group["sessions"].values():
+                                    if item["status"] in ("확정","확인 중","조정 요청"):
+                                        close(item,"복원 후 재확인")
+                                dest.execute("UPDATE projects SET state=?, revision=revision+1 WHERE id=?",
+                                             (json.dumps(state, ensure_ascii=False), pid))
+                            dest.execute("UPDATE slack_agenda_rooms SET wake=NULL")
                     check(dest)
             with tmp.open("r+b") as f:
                 os.fsync(f.fileno())

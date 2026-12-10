@@ -674,7 +674,12 @@ class BrowserTests(unittest.TestCase):
                 async with ClientSession(rx,tx) as session:
                     init=await session.initialize()
                     self.assertEqual(init.serverInfo.version,manifest["version"])
-                    tool,=(await session.list_tools()).tools
+                    offered={t.name:t for t in (await session.list_tools()).tools}
+                    self.assertEqual(set(offered),{t["name"] for t in manifest["tools"]})
+                    tool=offered["open_joseonbae"]
+                    self.assertTrue(offered["connection_guide"].annotations.readOnlyHint)
+                    guide=await session.call_tool("connection_guide",{"destination":"Slack"})
+                    self.assertIn("팀 일정",guide.content[0].text)
                     self.assertEqual(tool.name,"open_joseonbae")
                     self.assertTrue(tool.annotations.readOnlyHint)
                     self.assertIn(manifest["version"],tool.meta["ui"]["resourceUri"])
@@ -756,6 +761,18 @@ class BrowserTests(unittest.TestCase):
             click("역할 나누기")
             click("현재 채팅에서 시작")
             for phrase in ("3명","공지나 PDF","공개 과제 안내","잘하는 일과 하고 싶은 일"):
+                expect(page.locator("#chat")).to_contain_text(phrase)
+
+            page,frame=open_room(start,360)
+            frame.get_by_text("팀 기록 저장 · 이어가기",exact=True).click()
+            frame.get_by_text("내 일정과 알림",exact=True).click()
+            frame.get_by_text("개인 일정 추가",exact=True).click()
+            frame.get_by_label("할 일",exact=True).fill("원화 검토 준비")
+            frame.get_by_label("개인 일정의 시작 (KST)").fill("2099-01-05T11:00")
+            click("추가")
+            expect(page.locator("#chat")).to_be_empty()
+            click("내 AI에 알림 요청")
+            for phrase in ("원화 검토 준비","10:50","등록 결과"):
                 expect(page.locator("#chat")).to_contain_text(phrase)
 
     def test_offline_without_any_account(self):

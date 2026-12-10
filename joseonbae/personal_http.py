@@ -7,7 +7,7 @@ from mcp import types
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-URI = "ui://joseonbae/personal-v1.html"
+URI = "ui://joseonbae/personal-v1-2.html"
 HTML = Path(__file__).resolve().parents[1] / "build" / "personal.html"
 mcp = FastMCP("조선배 개인 작업", host=os.getenv("HOST", "127.0.0.1"),
               port=int(os.getenv("PORT", "7852")), stateless_http=True, json_response=True)

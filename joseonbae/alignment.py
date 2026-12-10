@@ -110,6 +110,15 @@ def report(state, actor=None):
             lines.append(label + " · " + safe(value))
     for key, val in goal["details"].items():
         lines.append(f"추가 조건 · {key} · {val}")
+    from .slack_agenda import public_context
+    shared = public_context(state)
+    p = shared["progress"]
+    if p:
+        lines.extend(label+" · "+safe(p[k]) for k,label in (("done","마친 일"),("remaining","남은 일"),("next","다음 제안")) if p.get(k))
+    for s in shared["sessions"][-5:]:
+        lines.append(f"팀 활동 · {safe(s['title'])} · {s['start']} ~ {s['end']} · {s['status']}")
+    context["channel_agenda"] = {"progress":{k:safe(v) for k,v in p.items()},
+        "sessions":[{**s,"title":safe(s["title"]),"owner":safe(s["owner"])} for s in shared["sessions"]]}
     for meeting in context["recent_meetings"]:
         if not meeting["same_goal"]:
             lines.append("이전 목표로 기록한 회의 · 현재 기준과 대조 필요")

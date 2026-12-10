@@ -8,10 +8,10 @@
   },
   "oauth_config": {
     "redirect_urls": ["https://pilot.example.org/slack/oauth/callback"],
-    "scopes": {"bot": ["app_mentions:read", "chat:write", "channels:read", "groups:read"]}
+    "scopes": {"bot": ["app_mentions:read", "chat:write", "channels:read", "groups:read", "files:read", "im:write"]}
   },
   "settings": {
-    "event_subscriptions": {"bot_events": ["app_mention", "app_uninstalled", "tokens_revoked"]},
+    "event_subscriptions": {"bot_events": ["app_mention", "member_joined_channel", "app_uninstalled", "tokens_revoked"]},
     "interactivity": {"is_enabled": true},
     "socket_mode_enabled": true,
     "org_deploy_enabled": false,

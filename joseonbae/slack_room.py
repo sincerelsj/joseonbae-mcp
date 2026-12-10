@@ -47,10 +47,17 @@ SLACK_SCHEMA = """
         );
     """
 
+AGENDA_SCHEMA = """CREATE TABLE IF NOT EXISTS slack_agenda_rooms (
+    team TEXT NOT NULL, channel TEXT NOT NULL, inviter TEXT, wake DOUBLE PRECISION,
+    PRIMARY KEY(team, channel)
+);
+CREATE INDEX IF NOT EXISTS slack_agenda_due ON slack_agenda_rooms(wake) WHERE wake IS NOT NULL;"""
+
 
 def setup(con):
     if hasattr(con, "executescript"):
         con.executescript(SLACK_SCHEMA)
+        con.executescript(AGENDA_SCHEMA)
         if os.getenv("JOSEONBAE_SLACK_OAUTH") == "1":
             con.execute("""CREATE TABLE IF NOT EXISTS slack_installations (
                 app TEXT NOT NULL, team TEXT NOT NULL, installer TEXT NOT NULL, bot TEXT NOT NULL,

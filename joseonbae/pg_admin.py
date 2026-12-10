@@ -21,10 +21,25 @@ TABLES = {
     "slack_rooms": ("team,channel,project,creator,invite_only", "", "team,channel"),
     "slack_members": ("project,uid,actor", "", "project,uid"),
     "slack_receipts": ("hash,received", "", "hash"),
+    "slack_agenda_rooms": ("team,channel,inviter,wake", "", "team,channel"),
 }
 PROJECT = "current_setting('joseonbae.project', true)"
 HASH = "current_setting('joseonbae.credential', true)"
 CHANNEL = "(team=current_setting('joseonbae.team', true) AND channel=current_setting('joseonbae.channel', true))"
+
+
+def agenda_schema(pg, role):
+    name = sql.Identifier(role)
+    pg.execute(slack_room.AGENDA_SCHEMA)
+    pg.execute("ALTER TABLE slack_agenda_rooms ENABLE ROW LEVEL SECURITY")
+    pg.execute("DROP POLICY IF EXISTS scoped_agenda ON slack_agenda_rooms")
+    pg.execute(sql.SQL(f"CREATE POLICY scoped_agenda ON slack_agenda_rooms TO {{}} USING ({CHANNEL}) WITH CHECK ({CHANNEL})").format(name))
+    pg.execute(sql.SQL("GRANT SELECT,INSERT,UPDATE ON slack_agenda_rooms TO {}").format(name))
+    # Only due routing identifiers cross the scheduler's tenant boundary.
+    pg.execute("""CREATE OR REPLACE VIEW slack_due_channels WITH (security_barrier=true) AS
+        SELECT team,channel FROM slack_agenda_rooms WHERE wake <= extract(epoch from now()) ORDER BY wake""")
+    pg.execute("REVOKE ALL ON slack_due_channels FROM PUBLIC")
+    pg.execute(sql.SQL("GRANT SELECT ON slack_due_channels TO {}").format(name))
 
 
 def _schema(pg, role, store_id):
@@ -43,6 +58,7 @@ def _install(pg, role, identity):
     pg.execute("SET LOCAL search_path = joseonbae, pg_catalog")
     pg.execute(store.CORE_SCHEMA)
     pg.execute(slack_room.SLACK_SCHEMA)
+    agenda_schema(pg, role)
     pg.execute("""CREATE TABLE slack_installations (
                 app TEXT NOT NULL, team TEXT NOT NULL, installer TEXT NOT NULL, bot TEXT NOT NULL,
                 sealed TEXT NOT NULL, channels TEXT NOT NULL, PRIMARY KEY(app,team))""")
@@ -149,11 +165,21 @@ def provision(role, source_path=None, *, verify_only=False, seed_empty=False, ex
 
 def main():
     parser = argparse.ArgumentParser(description="새 PostgreSQL 저장소를 만들거나 이전 결과를 대조합니다.")
-    parser.add_argument("action", choices=("init", "migrate", "seed-empty", "verify"))
+    parser.add_argument("action", choices=("init", "migrate", "seed-empty", "verify", "add-slack-agenda"))
     parser.add_argument("--store-id")
     parser.add_argument("--runtime-role", required=True)
     parser.add_argument("--snapshot", type=Path)
     args = parser.parse_args()
+    if args.action == "add-slack-agenda":
+        if not args.store_id or args.snapshot:
+            parser.error("이 작업에는 --store-id가 필요합니다.")
+        with closing(postgres.connect("JOSEONBAE_PG_ADMIN_URL")) as pg, pg.transaction():
+            pg.execute("SET LOCAL search_path = joseonbae, pg_catalog")
+            target = pg.execute("SELECT * FROM storage_status").fetchone()
+            if target["store_id"] != args.store_id or target["runtime_role"] != args.runtime_role:
+                parser.error("대상 저장소와 실행 계정을 확인하세요.")
+            agenda_schema(pg, args.runtime_role)
+        return
     if (args.action == "init") == bool(args.snapshot):
         parser.error("init 이외의 작업에는 --snapshot이 필요합니다.")
     try:

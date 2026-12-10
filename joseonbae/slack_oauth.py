@@ -13,7 +13,7 @@ from starlette.responses import PlainTextResponse, RedirectResponse
 
 from . import slack_room, store
 
-SCOPES = ("app_mentions:read", "chat:write", "channels:read", "groups:read")
+SCOPES = ("app_mentions:read", "chat:write", "channels:read", "groups:read", "files:read", "im:write")
 COOKIE = "__Host-jb-slack-install"
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
            "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}
@@ -126,6 +126,21 @@ def _select_channel(app, who, sealed, enable):
                     (json.dumps(sorted(channels)), app, who.team))
 
 
+def _web(app,team,row,cipher):
+    saved_app, saved_team, saved_bot, token = json.loads(cipher.decrypt(row["sealed"].encode()))
+    if (saved_app, saved_team, saved_bot) == (app, team, row["bot"]):
+        return WebClient(token=token, timeout=4, retry_handlers=[])
+
+
+def installed_web(team,channel):
+    app, _, _, cipher, _ = settings()
+    with slack_room.transaction() as con:
+        store.bind(con,team=team)
+        row=con.execute("SELECT * FROM slack_installations WHERE app=? AND team=?",(app,team)).fetchone()
+    if row and channel in json.loads(row["channels"]):
+        return _web(app,team,row,cipher)
+
+
 def route(req, team, decode):
     """Route authenticated Socket Mode envelopes. Never use a fallback token for an unknown team."""
     app, _, _, cipher, _ = settings()
@@ -145,7 +160,8 @@ def route(req, team, decode):
             return
     channels = json.loads(row["channels"])
     candidate = event.get("channel", "")
-    if req.type == "events_api" and event.get("user") == row["installer"] and CHANNEL.fullmatch(candidate):
+    invited = event.get("type") == "member_joined_channel" and event.get("user") == row["bot"]
+    if req.type == "events_api" and (event.get("user") == row["installer"] or invited) and CHANNEL.fullmatch(candidate):
         channels = [*channels, candidate]
     incoming = decode(req, team, channels, row["bot"])
     if not incoming:
@@ -154,11 +170,12 @@ def route(req, team, decode):
     command = values["value"] if op == "mention" else ""
     selecting = command in {"채널 연결", "채널 해제"} and who.user == row["installer"]
     if not selecting and who.channel not in json.loads(row["channels"]):
+        if not invited:
+            return
+        incoming = who, message_id, ("invitehint",args,values)
+    web = _web(app,team,row,cipher)
+    if not web:
         return
-    saved_app, saved_team, saved_bot, token = json.loads(cipher.decrypt(row["sealed"].encode()))
-    if (saved_app, saved_team, saved_bot) != (app, team, row["bot"]):
-        return
-    web = WebClient(token=token, timeout=3, retry_handlers=[])
     channel = web.conversations_info(channel=who.channel)["channel"]
     if (channel.get("id") != who.channel or not channel.get("is_member") or channel.get("is_archived") or
             channel.get("is_shared") is not False or channel.get("is_ext_shared") or channel.get("is_pending_ext_shared")):
@@ -169,7 +186,7 @@ def route(req, team, decode):
         enable = command == "채널 연결"
         try:
             _select_channel(app, who, row["sealed"], enable)
-            text = ("이 채널을 연결했어요. 조선배를 멘션하고 ‘시작 팀이름’ 또는 ‘현황’을 입력하세요." if enable else
+            text = ("이 채널을 연결했어요. 조선배를 멘션하고 ‘시작 팀이름’ 또는 ‘현황’을 입력하세요. 자료와 남은 일을 함께 정리할 수 있어요." if enable else
                     "이 채널의 연결을 해제했어요. 기존 팀 기록은 보존됩니다.")
         except ValueError as exc:
             text = str(exc)

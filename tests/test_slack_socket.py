@@ -518,8 +518,9 @@ class SlackFlow(unittest.TestCase):
         manifest = json.loads((Path(__file__).parents[1] / "builder/slack-manifest.json").read_text(encoding="utf8"))
         self.assertEqual(manifest["display_information"]["name"], "조선배")
         self.assertEqual(manifest["features"]["bot_user"]["display_name"], "joseonbae")
-        self.assertEqual(set(manifest["oauth_config"]["scopes"]["bot"]), {"app_mentions:read", "chat:write"})
-        self.assertEqual(manifest["settings"]["event_subscriptions"]["bot_events"], ["app_mention"])
+        self.assertEqual(set(manifest["oauth_config"]["scopes"]["bot"]),
+                         {"app_mentions:read", "chat:write", "channels:read", "groups:read", "files:read", "im:write"})
+        self.assertEqual(set(manifest["settings"]["event_subscriptions"]["bot_events"]), {"app_mention", "member_joined_channel"})
         self.assertTrue(manifest["settings"]["socket_mode_enabled"])
         self.assertTrue(manifest["settings"]["interactivity"]["is_enabled"])
         self.assertTrue(slack_room.enabled())

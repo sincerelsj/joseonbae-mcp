@@ -128,7 +128,7 @@ def welcome(pid, linked=False):
     return card("조선배 · 팀원부터 만나요", f"대표도 한 명씩 ‘참여하기’를 눌러 {how}를 입력해 주세요.\n"
                 "팀에 공유할 내용만 적어 주세요. 채널의 일반 대화는 읽지 않아요.\n"
                 "정해진 목표가 있으면 바로 입력하세요. 의견이 더 필요할 때만 첫 질문을 열어 보세요.",
-                [("참여하기", "join", pid), ("목표와 기간", "brief", pid), ("첫 질문", "ask", pid)])
+                [("참여하기", "join", pid), ("자료·진행 상황", "intake", pid), ("목표와 기간", "brief", pid), ("첫 질문", "ask", pid)])
 
 
 def question(pid, item):

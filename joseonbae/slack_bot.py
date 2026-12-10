@@ -19,7 +19,7 @@ HELP = ("개인 AI 연결 없이 참여할 수 있어요. 혼자 살펴보려면
         "대표는 ‘시작 팀 이름’ 또는 ‘연결’로 팀을 열어요. 각자 참여하기를 눌러 주세요.\n"
         "‘팀 목표’로 기준을 확인하고 브레인스토밍 → 큰 계획 → 역할 → 세부 일정 → 진행 관리로 이어 가세요.\n"
         "‘회의록’으로 결정·미결·후속 업무를 확인해요. 합의된 주제는 바로 계획으로 넘겨요.\n"
-        "자료 · 내 할 일 · 알림 · 개인 AI도 쓸 수 있어요. 분담 확정 뒤에는 ‘통합 점검’을 열어 보세요.\n"
+        "‘자료 받기’로 공지나 파일을 공유하고 ‘팀 일정’에서 활동·시간에 동의하세요. ‘알림’에서 개인 확인 DM을 고를 수 있어요.\n"
         "일반 질문은 빌더 조선배에게 전달돼요. 개인 사정이나 인증 정보는 쓰지 마세요.")
 ACCESS = ("빌더 운영 주소만으로는 대화나 팀 투표를 시작할 수 없어요. 운영 키는 공유하거나 개인 앱에 입력하지 마세요.\n"
           "조선배가 설치된 지정 Slack 채널에서는 개인 Claude·ChatGPT 연결 없이 ‘현황’ → ‘참여하기’로 들어가 직접 투표해요. "
@@ -185,6 +185,12 @@ def consult(view, question, session_scope=None, *, alignment_context=None):
                 "인원": len(brief["members"]), "마감": brief.get("due_date"), "결정": view["topic"],
                 "후보": view["ideas"][:12], "질문": question[:1200]}
     context = view.get("alignment", {})
+    agenda = context.get("channel_agenda", {})
+    if any(word in question for word in ("일정","회의","다음","남은","진행","언제","스케줄")):
+        if agenda.get("progress"):
+            snapshot["현황"] = {k: agenda["progress"].get(k, "")[:200] for k in ("done","remaining","next")}
+        if agenda.get("sessions"):
+            snapshot["활동과 확인 상태"] = [{k:s[k] for k in ("title","start","end","status")} for s in agenda["sessions"][-5:]]
     if context.get("goal"):
         g = context["goal"]
         snapshot["팀 기준"] = {k: g[k] for k in ("success_criteria", "due_time", "submission_format", "target_user") if g.get(k)}
@@ -374,8 +380,11 @@ def progress(pid, v):
         rows.append("주제 · " + v["topic"])
     if b.get("due_date"):
         rows.append("제출일 · " + b["due_date"] + " " + (b.get("due_time") or ""))
+    progress = v.get("alignment", {}).get("channel_agenda", {}).get("progress")
+    if progress:
+        rows.append("다음 제안 · " + progress["next"])
     actions = [("참여하기", "join", pid), ("내 역할", "prefs", pid), ("질문 열기", "ask", pid),
-               ("목표와 기간", "brief", pid), ("분담 초안", "draft", pid)]
+               ("목표와 기간", "brief", pid), ("분담 초안", "draft", pid), ("팀 일정", "agenda", pid)]
     return cards.card(b.get("title") or "우리 팀", "\n".join(rows), actions)
 
 

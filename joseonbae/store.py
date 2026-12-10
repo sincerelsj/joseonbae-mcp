@@ -106,6 +106,9 @@ def stamp_state(state):
     from .workflow import stable_id
     state["goal_version"] = stable_id([state["brief"], state["topic"]])
     state["active_basis"] = basis(state)
+    if state.get("facilitation"):
+        from .slack_agenda import recheck_team
+        recheck_team(state)
 
 
 def insert_project(con, initial=None):

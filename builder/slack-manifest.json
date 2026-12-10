@@ -13,14 +13,19 @@
     "scopes": {
       "bot": [
         "app_mentions:read",
-        "chat:write"
+        "chat:write",
+        "channels:read",
+        "groups:read",
+        "files:read",
+        "im:write"
       ]
     }
   },
   "settings": {
     "event_subscriptions": {
       "bot_events": [
-        "app_mention"
+        "app_mention",
+        "member_joined_channel"
       ]
     },
     "interactivity": {
