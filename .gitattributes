@@ -1,0 +1,8 @@
+# Keep LF in every text file on Windows checkouts too. Tests compare generated text and ZIP contents.
+* text=auto eol=lf
+
+*.jpg binary
+*.png binary
+*.zip binary
+*.mcpb binary
+*.crt text eol=lf
