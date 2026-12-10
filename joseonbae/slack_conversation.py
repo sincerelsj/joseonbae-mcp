@@ -21,6 +21,9 @@ KEEP_SECONDS = 14 * 86400
 MAX_TEXT = 1000
 # Normal messages, file shares and thread replies echoed to the channel. Skip edits, joins, bots.
 READABLE_SUBTYPES = (None, "file_share", "thread_broadcast")
+MISSING_SCOPE = -1
+SCOPE_HELP = ("Slack 앱에 대화 읽기 권한(channels:history, groups:history)과 이벤트(message.channels, message.groups)가 없어요. "
+              "App Manifest를 갱신하고 Reinstall to Workspace를 해 주세요.")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS slack_messages (
@@ -102,8 +105,10 @@ def backfill(web, team, channel, bot_id=None, limit=50):
             return 0
     try:
         history = web.conversations_history(channel=channel, limit=limit).get("messages", [])
-    except Exception:
-        return 0  # Missing history scope or a network error: continue without past messages.
+    except Exception as exc:
+        # An app installed before #10 lacks channels:history / groups:history. Say so; other errors pass.
+        error = getattr(getattr(exc, "response", None), "get", lambda *_: None)("error")
+        return MISSING_SCOPE if error in ("missing_scope", "not_allowed_token_type") else 0
     stored = 0
     for message in reversed(history):
         if message.get("user") != bot_id and record(team, channel, dict(message, type="message")):

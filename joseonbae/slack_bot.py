@@ -589,11 +589,13 @@ def action(api, identity, room, op, args, values=None, web=None):
         if op == "consult":
             question = values["value"]
             summary = question.replace(" ", "") in ("대화정리", "대화요약", "대화정리해줘")
-            if summary:
-                if web is not None:
-                    slack_conversation.backfill(web, identity.team, identity.channel)
+            filled = 0
+            if summary and web is not None:
+                filled = slack_conversation.backfill(web, identity.team, identity.channel)
             conversation = slack_conversation.recent(identity.team, identity.channel, pid)
             if summary:
+                if filled == slack_conversation.MISSING_SCOPE:
+                    return cards.card("대화 읽기 권한이 필요해요", slack_conversation.SCOPE_HELP), True
                 if not conversation:
                     return cards.card("정리할 대화가 아직 없어요",
                                       "대화 읽기가 꺼져 있거나 읽어 둔 대화가 없어요. 팀 대표가 ‘대화 읽기 켜기’로 켤 수 있어요."), True

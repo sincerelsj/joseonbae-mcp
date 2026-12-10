@@ -153,6 +153,14 @@ class SlackFlow(unittest.TestCase):
             self.assertIn("하늘: 재시작 전에 한 말", post.call_args.kwargs["json"]["input_value"])
         self.assertNotIn("봇 카드", " ".join(slack_conversation.recent(TEAM, CHANNEL)))
 
+    def test_summary_explains_a_missing_history_scope(self):
+        self.join(self.mention(0, "시작 팀"), 0, "하늘")
+        self.web.conversations_history.side_effect = SlackApiError("missing", {"ok": False, "error": "missing_scope"})
+        card = self.feed("events_api", {"team_id": TEAM, "event_id": "evt-scope", "event": {
+            "type": "app_mention", "channel": CHANNEL, "user": USERS[0], "text": f"<@{BOT}> 대화 정리"}}, expected_attempts=2)
+        self.assertIn("대화 읽기 권한이 필요해요", card["text"])
+        self.assertIn("Reinstall", card["text"])
+
     def test_conversation_memory_keeps_only_the_latest_messages(self):
         from joseonbae import slack_conversation
         self.join(self.mention(0, "시작 팀"), 0, "하늘")
