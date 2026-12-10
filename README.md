@@ -79,6 +79,8 @@ Python 3.11 이상과 Node.js 22 이상이 필요하다. Windows·macOS·Linux �
 
 Windows에서 `py`가 없으면 `python`으로 바꿔 쓴다. Linux에서 Chromium 시스템 패키지가 없으면 `setup --browser-deps`를 붙인다. 가상 환경의 Python은 Windows에서 `.venv\Scripts\python.exe`, macOS·Linux에서 `.venv/bin/python`이다.
 
+**Slack에서 시험하려면** 시험용 워크스페이스와 Slack 앱을 만들고 `.env`에 토큰을 넣은 뒤 `serve`로 켠다. 내 PC의 서버로도 실제 Slack 멘션을 받는다. [Slack 로컬 시험 절차](docs/slack-local-test.md)
+
 **화면만 바로 사용하려면** [조선배 미리보기](http://127.0.0.1:7841/)를 연다. 파일 업로드, 역할 수정, 발표 초안 승인, 투표가 실제 프로젝트에 저장된다. 지난 프로젝트는 같은 브라우저의 첫 화면에서 다시 열 수 있다.
 
 **선택 사항 · MCPJam으로 채팅 위젯 테스트**. 로컬 위젯을 점검할 때만 서버를 켠 채 다른 PowerShell에서 아래 명령을 실행한다. Windows PowerShell에서 `npm`이 막히면 `npm.cmd`를 쓴다. MCPJam이 브라우저에 전용 링크를 연다. 로그인 후 Playground에서 테스트 모델과 joseonbae 서버를 선택한다. [MCPJam 공식 저장소](https://github.com/MCPJam/inspector)
