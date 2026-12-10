@@ -51,7 +51,7 @@ docker build -t joseonbae-mcp:dev .
 docker run --rm --env-file .env -p 127.0.0.1:18000:8000 joseonbae-mcp:dev
 ```
 
-**같은 Slack 앱으로는 서버를 하나만 켠다.** 로컬 서버와 컨테이너, 빌더 배포본이 동시에 붙어 있으면 Slack이 이벤트를 나눠 보내 팀 기록이 갈라진다(#6).
+**같은 Slack 앱으로는 서버를 하나만 켠다.** 서버는 Slack이 알려 주는 연결 수(`num_connections`)를 보고, 이미 다른 서버가 붙어 있으면 이벤트를 받지 않고 20~60초마다 다시 확인한다. 앞의 서버를 끄면 기다리던 서버가 넘겨받는다(#6). 그래도 팀 기록은 서버마다 따로 저장되므로 시험이 끝나면 쓰지 않는 서버를 끈다.
 
 연결 확인은 MCP 도구 `slack_team_status`로 한다. `connected: true`, `stage: connected`면 된다.
 
@@ -80,4 +80,5 @@ docker run --rm --env-file .env -p 127.0.0.1:18000:8000 joseonbae-mcp:dev
 | `stage`가 `bot_auth_failed` | `SLACK_BOT_TOKEN`이 `xoxb-`로 시작하는지, 앱을 워크스페이스에 설치했는지 |
 | `stage`가 `socket_connect_failed` | `SLACK_APP_TOKEN`이 `xapp-`로 시작하고 `connections:write` 권한인지, Socket Mode가 켜져 있는지 |
 | `stage`가 `workspace_mismatch` | `SLACK_TEAM_ID`가 봇을 설치한 워크스페이스의 `T…`인지 |
-| 같은 명령에 응답이 두 번 오거나 기록이 사라진다 | 같은 앱으로 켜 둔 다른 서버(로컬·컨테이너·빌더)가 없는지 |
+| `stage`가 `other_instance_connected` | 같은 앱에 다른 서버(로컬·컨테이너·빌더 배포본)가 이미 붙어 있다. `slack_connections`가 그 수를 포함한다. 쓰지 않는 서버를 끄면 1분 안에 넘겨받는다 |
+| 기록이 사라지거나 다른 팀 기록이 보인다 | 다른 서버가 응답했을 수 있다. 같은 앱으로 켜 둔 서버가 하나뿐인지 |

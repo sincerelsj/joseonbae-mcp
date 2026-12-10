@@ -4,6 +4,7 @@ import html
 import json
 import logging
 import os
+import random
 import re
 from threading import Event, Thread
 
@@ -295,9 +296,29 @@ class Runtime:
         self.client = None
         self.stage = "not_started"
         self.stop = Event()
+        self.connections = None  # num_connections from Slack's latest Socket Mode hello
 
     def connected(self):
-        return bool(self.client and self.client.is_connected())
+        return bool(self.client and self.client.is_connected() and self.stage == "socket_started")
+
+    def _watch_hello(self, said_hello):
+        """Track how many Socket Mode connections Slack counts for this app.
+
+        Each instance keeps its own SQLite file, so two instances on one Slack app split a team's
+        records and both send reminders. Slack reports the live connection count in every hello.
+        """
+        def listener(client, message, raw):
+            count = message.get("num_connections")
+            if message.get("type") != "hello" or not isinstance(count, int):
+                return
+            self.connections = count
+            # When Slack refreshes a connection the new one opens before the old closes, so a single
+            # instance briefly counts 2. More than that after the first hello means another listener.
+            if said_hello.is_set() and count > 2:
+                LOG.warning("Slack reports %d Socket Mode connections for this app. "
+                            "Another Joseonbae instance may be running; keep one instance per Slack app.", count)
+            said_hello.set()
+        return listener
 
     def serve(self):
         # The SDK handles reconnects once a socket is established. Retry initial failures separately.
@@ -316,10 +337,22 @@ class Runtime:
                     return
                 self.stage = "socket_connect"
                 self.client = SocketModeClient(app_token=os.environ["SLACK_APP_TOKEN"], web_client=web)
+                said_hello = Event()
+                self.client.message_listeners.append(self._watch_hello(said_hello))
+                self.client.connect()
+                # Listen for events only when no other instance holds this app. A new release that
+                # overlaps the old one waits here and takes over once the old connection closes.
+                if said_hello.wait(10) and self.connections > 1:
+                    self.stage = "other_instance_connected"
+                    LOG.warning("Slack already has %d connection(s) for this app. Not listening; "
+                                "retrying later. Keep one instance per Slack app.", self.connections - 1)
+                    self.client.close()
+                    self.client = None
+                    self.stop.wait(random.uniform(20, 60))
+                    continue
                 channels = slack_room.allowed_channels(os.getenv("SLACK_CHANNEL_ID"))
                 listener = Listener(self.api, team, channels, info["user_id"])
                 self.client.socket_mode_request_listeners.append(listener)
-                self.client.connect()
                 self.stage = "socket_started"
                 while not self.stop.is_set():
                     try:

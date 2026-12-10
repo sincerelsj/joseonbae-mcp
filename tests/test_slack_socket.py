@@ -646,6 +646,53 @@ class SlackFlow(unittest.TestCase):
             self.assertEqual(post.call_count, calls + 2)
             self.assertIn("빌더 답변을 확인할 수 없어요", str(reply))
 
+    def _socket_runtime(self, connections):
+        """A Runtime whose fake Socket Mode client says hello with the given connection count."""
+        runtime = slack_socket.Runtime(api)
+        client = MagicMock(message_listeners=[], socket_mode_request_listeners=[])
+        client.connect.side_effect = lambda: [listener(client, {"type": "hello", "num_connections": connections}, "")
+                                              for listener in list(client.message_listeners)]
+        waits = []
+
+        def wait(timeout):
+            waits.append(timeout)
+            runtime.stop.set()
+        self.enterContext(patch.object(api, "slack_runtime", runtime))
+        web = self.enterContext(patch.object(slack_socket, "WebClient"))
+        web.return_value.auth_test.return_value = {"team_id": TEAM, "user_id": BOT}
+        self.enterContext(patch.object(slack_socket, "SocketModeClient", return_value=client))
+        self.enterContext(patch.object(runtime.stop, "wait", side_effect=wait))
+        return runtime, client, waits
+
+    def test_another_connected_instance_keeps_this_one_off_slack(self):
+        runtime, client, waits = self._socket_runtime(connections=2)
+        with patch.object(slack_socket.slack_delivery, "tick") as tick, self.assertLogs(slack_socket.LOG, "WARNING"):
+            runtime.serve()
+        tick.assert_not_called()
+        self.assertEqual(client.socket_mode_request_listeners, [])
+        client.close.assert_called()
+        self.assertTrue(20 <= waits[0] <= 60)
+        status = api.slack_team_status()
+        self.assertFalse(status["connected"])
+        self.assertEqual(status["stage"], "other_instance_connected")
+        self.assertEqual(status["slack_connections"], 2)
+
+    def test_single_instance_listens_and_warns_only_beyond_refresh_overlap(self):
+        runtime, client, waits = self._socket_runtime(connections=1)
+        hello = lambda n: client.message_listeners[0](client, {"type": "hello", "num_connections": n}, "")
+        with patch.object(slack_socket.slack_delivery, "tick") as tick:
+            # Slack refreshes a connection by opening the new one before closing the old: 2 is normal.
+            tick.side_effect = lambda *a, **k: hello(2)
+            with self.assertNoLogs(slack_socket.LOG, "WARNING"):
+                runtime.serve()
+        tick.assert_called_once()
+        self.assertEqual(len(client.socket_mode_request_listeners), 1)
+        self.assertEqual(runtime.stage, "socket_started")
+        self.assertEqual(waits[0], 15)
+        with self.assertLogs(slack_socket.LOG, "WARNING"):
+            hello(3)
+        self.assertEqual(runtime.connections, 3)
+
     def test_wrong_workspace_fails_closed_without_token_in_status(self):
         runtime = slack_socket.Runtime(api)
         with patch.object(api, "slack_runtime", runtime), patch.object(slack_socket, "WebClient") as web, \

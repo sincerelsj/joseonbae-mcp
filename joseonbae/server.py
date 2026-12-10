@@ -369,6 +369,7 @@ def slack_team_status() -> dict:
     connected = slack_runtime.connected()
     return {"configured": slack_room.enabled(), "connected": connected,
             "stage": "connected" if connected else slack_runtime.stage,
+            "slack_connections": slack_runtime.connections,
             "agent_configured": bool(os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY")),
             "personal": "팀 투표·역할 수락에는 개인 AI 연결이 필요 없습니다. 개인 Claude·ChatGPT에서 채널을 참고할 때만 직접 승인하세요.",
             "access": slack_socket.bot.access_guide()}

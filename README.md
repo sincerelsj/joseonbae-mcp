@@ -42,7 +42,7 @@
 
 **브랜치 역할** · `dev`는 작업 기준이다. 이슈 단위로 고친 내용을 여기에 쌓는다. `release`는 `dev`에서 내보낼 시점을 옮겨 오는 브랜치로, push할 때만 OS별 CI가 돌고 **빌더 MCP 서버가 이 브랜치를 빌드한다**(`git push origin dev:release` → CI 통과 확인 → 빌더에서 MCP 릴리즈 생성). `main`은 12월 7일 판에 머물러 있고, 검증을 마친 `dev`를 병합해 안정판으로 쓴다. `codex/*`는 이전 실험과 배포 기록으로만 보관한다.
 
-1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. 자원 수는 1로 시작한다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
+1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. **자원 수는 반드시 1이다.** 인스턴스마다 SQLite 파일이 따로 있어서 2 이상이면 팀 기록이 인스턴스별로 갈라진다. Slack은 같은 앱에 연결된 서버가 이미 있으면 뒤에 뜬 서버가 이벤트를 받지 않고 `other_instance_connected`로 기다리지만(#6), 빌더 Agent의 MCP 도구 호출이 어느 인스턴스로 갈지는 막을 수 없다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
 2. 빌더 운영본에서는 `JOSEONBAE_DB=/tmp/joseonbae/projects.sqlite3`로 설정한다. 기본 경로에서는 저장에 실패했다. 임시 저장이므로 인스턴스를 한 개로 유지하고 교체나 재시작 전 팀 자료를 내보낸다. 장기 운영 전에는 플랫폼에서 허용한 영속 저장소와 복원 방법을 검증한다.
 3. MCP가 **운영 중**이면 조선배 Agent의 **MCP 도구** 카드에서 서버를 골라 **도구 세트 → 에이전트의 도구**에 잇는다. [지시문](builder-instructions.md)과 [Knowledge 10개](builder/knowledge)를 연결하고 Playground에서 시험한다. 같은 시험 프로젝트가 서버 재시작 후에도 열리는지 본다.
 4. Agent를 저장하고 **Agent 릴리즈 생성 → 검수 완료 → 배포하기**를 누른다. 운영 중인 Agent 릴리즈의 Endpoint 영역에서 기본 주소와 호출 예시의 전체 POST 주소를 확인한다. 최신 제출 폼에 제시된 형식을 따른다. [릴리즈 배포](https://docs.be-myagent.ai/provider-guide/releases) · [운영 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints)
