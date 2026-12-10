@@ -40,7 +40,7 @@
 | Dockerfile 경로 / 컨테이너 포트 | `Dockerfile` / `8000` |
 | 저장소 인증 토큰 | 사용자 GitHub의 fine-grained PAT를 이 비공개 저장소 하나에만 허용하고 `Contents: Read-only`로 설정해 빌더의 이 칸에 입력한다. [GitHub 토큰 발급 안내](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) |
 
-**브랜치 역할** · `dev`는 작업과 빌더 배포의 기준이다. 이슈 단위로 고친 내용을 여기에 쌓는다. `main`은 12월 7일 판에 머물러 있고, 검증을 마친 `dev`를 병합해 안정판으로 쓴다. `codex/*`는 이전 실험과 배포 기록으로만 보관한다.
+**브랜치 역할** · `dev`는 작업과 빌더 배포의 기준이다. 이슈 단위로 고친 내용을 여기에 쌓는다. `release`는 `dev`에서 내보낼 시점을 옮겨 오는 브랜치로, push할 때만 OS별 CI가 돈다. `main`은 12월 7일 판에 머물러 있고, 검증을 마친 `dev`를 병합해 안정판으로 쓴다. `codex/*`는 이전 실험과 배포 기록으로만 보관한다.
 
 1. 서버를 생성한 뒤 **서버 상세 → 릴리즈 생성 → 검수 완료 → 배포하기**를 진행한다. 자원 수는 1로 시작한다. 배포 확인 창에서 표시하는 사용료를 확인한다. 컨테이너의 도구 경로는 `/mcp`, 상태 확인 경로는 `/health`다.
 2. 빌더 운영본에서는 `JOSEONBAE_DB=/tmp/joseonbae/projects.sqlite3`로 설정한다. 기본 경로에서는 저장에 실패했다. 임시 저장이므로 인스턴스를 한 개로 유지하고 교체나 재시작 전 팀 자료를 내보낸다. 장기 운영 전에는 플랫폼에서 허용한 영속 저장소와 복원 방법을 검증한다.
@@ -149,7 +149,7 @@ Google Cloud 프로젝트에서 사용할 Workspace API와 MCP 서비스를 활�
 | 일부만 (이름에 `slack`이 든 테스트) | `py scripts/dev.py test -k slack` | `python3 scripts/dev.py test -k slack` |
 | Postgres 테스트 포함 (Docker 필요) | `py scripts/dev.py test --postgres` | `python3 scripts/dev.py test --postgres` |
 
-`test`는 위젯·미리보기와 개인용 묶음(`npm run desktop`과 같은 산출물)을 먼저 빌드한다. 개인용 묶음이 없으면 브라우저·확장 테스트가 실패한다. Postgres 테스트는 기본으로 건너뛰며 `--postgres`를 주면 Docker로 임시 `postgres:17` 컨테이너를 띄웠다가 지운다. push와 PR마다 GitHub Actions가 Windows·macOS·Linux에서 같은 명령으로 테스트한다. [워크플로](.github/workflows/test.yml)
+`test`는 위젯·미리보기와 개인용 묶음(`npm run desktop`과 같은 산출물)을 먼저 빌드한다. 개인용 묶음이 없으면 브라우저·확장 테스트가 실패한다. Postgres 테스트는 기본으로 건너뛰며 `--postgres`를 주면 Docker로 임시 `postgres:17` 컨테이너를 띄웠다가 지운다. `release` 브랜치에 push하면 GitHub Actions가 Windows·macOS·Linux에서 같은 명령으로 테스트한다. Actions 탭에서 수동으로도 실행할 수 있다. [워크플로](.github/workflows/test.yml)
 
 배포 이미지는 Docker로 확인한다. `docker build -t joseonbae-mcp:local .`로 빌드하면 제출판(`python -m joseonbae.submission`)이 기본 명령이 된다. `docker run --rm -p 127.0.0.1:18000:8000 joseonbae-mcp:local`로 띄운 뒤 `http://127.0.0.1:18000/health`가 `{"ok":true}`인지 본다.
 

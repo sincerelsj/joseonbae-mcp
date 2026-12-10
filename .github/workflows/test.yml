@@ -1,9 +1,9 @@
 name: test
 
+# Runs only when the release branch is pushed. workflow_dispatch allows a manual run from the Actions tab.
 on:
   push:
-    branches: [dev, main]
-  pull_request:
+    branches: [release]
   workflow_dispatch:
 
 permissions:
