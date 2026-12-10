@@ -120,6 +120,14 @@ class SlackFlow(unittest.TestCase):
             labels = [b["text"]["text"] for block in summary["blocks"] for b in block.get("elements", [])]
             self.assertEqual(labels, ["회의록 작성", "분담 초안"])
             self.assertIn("결정 후보", post.call_args.kwargs["json"]["input_value"])
+        # The minutes form opened from that card starts from the summary; nothing is saved until submitted.
+        self.web.views_open.reset_mock()
+        self.click(0, summary, "회의록 작성")
+        form = {b["block_id"]: b["element"].get("initial_value") for b in self.web.views_open.call_args.kwargs["view"]["blocks"]}
+        self.assertIn("확정 전 제안", form["notes"])
+        self.assertIn("발표와 자료 조사 담당", form["notes"])
+        self.assertEqual(form["attendees"], "하늘, 바다")
+        self.assertIsNone(form["decisions"])
         # Summaries are proposals: nothing became a decision or a plan.
         with self.actor(0).access(self.actor(0).lookup()["project"]) as key:
             self.assertIsNone(api.get_project(key).structuredContent["plan"])

@@ -601,7 +601,10 @@ def action(api, identity, room, op, args, values=None, web=None, bot_id=None):
                                       "대화 읽기가 꺼져 있거나 읽어 둔 대화가 없어요. 팀 대표가 ‘대화 읽기 켜기’로 켤 수 있어요."), True
                 question = ("지금까지의 채널 대화를 결정 후보, 아직 정하지 않은 질문, 담당 후보로 나눠 정리해 줘. "
                             "누가 말했는지 밝히고, 확정하지 말고 팀이 확인할 질문 하나로 끝내.")
-                return cards.advice("대화 정리 · 확정 전 제안", consult(v, question, (identity, pid), conversation=conversation),
+                answer = consult(v, question, (identity, pid), conversation=conversation)
+                if os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY"):
+                    slack_conversation.save_summary(identity.team, identity.channel, answer, conversation)
+                return cards.advice("대화 정리 · 확정 전 제안", answer,
                                     [("회의록 작성", "minutes", pid), ("분담 초안", "draft", pid)]), False
             return cards.advice("조선배의 제안 · 나에게만 표시",
                                 consult(v, question, (identity, pid), conversation=conversation), [("팀 현황", "status", pid)]), True

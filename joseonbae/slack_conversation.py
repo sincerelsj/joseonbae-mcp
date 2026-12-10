@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS slack_messages (
     team TEXT NOT NULL, channel TEXT NOT NULL, ts TEXT NOT NULL, thread TEXT, uid TEXT NOT NULL,
     text TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(team, channel, ts)
 );
+CREATE TABLE IF NOT EXISTS slack_summaries (
+    team TEXT NOT NULL, channel TEXT NOT NULL, text TEXT NOT NULL, attendees TEXT NOT NULL, created REAL NOT NULL,
+    PRIMARY KEY(team, channel)
+);
 CREATE TABLE IF NOT EXISTS slack_reading (
     team TEXT NOT NULL, channel TEXT NOT NULL, enabled INTEGER NOT NULL, changed REAL NOT NULL,
     PRIMARY KEY(team, channel)
@@ -60,6 +64,7 @@ def set_reading(team, channel, enabled):
         if not enabled:
             # Turning reading off also forgets what was already read in this channel.
             con.execute("DELETE FROM slack_messages WHERE team=? AND channel=?", (team, channel))
+            con.execute("DELETE FROM slack_summaries WHERE team=? AND channel=?", (team, channel))
 
 
 def reading(team, channel):
@@ -98,6 +103,33 @@ def record(team, channel, event, bot_id=None):
                        SELECT ts FROM slack_messages WHERE team=? AND channel=? ORDER BY CAST(ts AS REAL) DESC LIMIT ?)""",
                     (team, channel, team, channel, KEEP_MESSAGES))
     return True
+
+
+SUMMARY_SECONDS = 3 * 3600
+
+
+def save_summary(team, channel, text, conversation):
+    """Keep the latest '대화 정리' answer so the minutes form can start from it. It is not a decision."""
+    if not reading(team, channel):
+        return
+    names = list(dict.fromkeys(line.split(":", 1)[0] for line in conversation if ":" in line))
+    with closing(_db()) as con, con:
+        con.execute("INSERT INTO slack_summaries VALUES (?,?,?,?,?) ON CONFLICT(team,channel) DO UPDATE SET "
+                    "text=excluded.text, attendees=excluded.attendees, created=excluded.created",
+                    (team, channel, text[:1600], ", ".join(n for n in names if n != "채널 참여자")[:400], time.time()))
+
+
+def last_summary(team, channel):
+    """The summary saved in the last few hours, as minutes-form initial values, or None."""
+    if not reading(team, channel):
+        return None
+    with closing(_db()) as con:
+        row = con.execute("SELECT text, attendees, created FROM slack_summaries WHERE team=? AND channel=?",
+                          (team, channel)).fetchone()
+    if not row or row[2] < time.time() - SUMMARY_SECONDS:
+        return None
+    notes = "대화 정리에서 가져온 확정 전 제안이에요. 팀이 합의한 것만 남기고 고쳐 저장하세요.\n" + row[0]
+    return {"notes": notes[:1800], "attendees": row[1] or None}
 
 
 def backfill(web, team, channel, bot_id=None, limit=50):

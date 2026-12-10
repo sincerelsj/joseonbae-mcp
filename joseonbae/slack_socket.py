@@ -321,6 +321,8 @@ class Listener:
                 if op == "minutes":
                     with who.access(args[0], owner=True) as key:
                         args = [args[0], store.view(key)["revision"]]
+                    # Opened after '대화 정리': start from that proposal; the owner edits and saves (#10).
+                    initial = slack_conversation.last_summary(who.team, who.channel)
                 if op == "brief":
                     with who.access(args[0], owner=True) as key:
                         v = store.view(key)
