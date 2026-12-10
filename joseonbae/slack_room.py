@@ -51,6 +51,10 @@ SLACK_SCHEMA = """
 def setup(con):
     if hasattr(con, "executescript"):
         con.executescript(SLACK_SCHEMA)
+        if os.getenv("JOSEONBAE_SLACK_OAUTH") == "1":
+            con.execute("""CREATE TABLE IF NOT EXISTS slack_installations (
+                app TEXT NOT NULL, team TEXT NOT NULL, installer TEXT NOT NULL, bot TEXT NOT NULL,
+                sealed TEXT NOT NULL, channels TEXT NOT NULL, PRIMARY KEY(app,team))""")
 
 
 @contextmanager

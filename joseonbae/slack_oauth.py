@@ -27,7 +27,7 @@ def enabled():
 
 
 def settings():
-    if not enabled() or not slack_room.enabled() or store.backend() != "postgres" or not os.getenv("JOSEONBAE_API_KEY"):
+    if not enabled() or not slack_room.enabled() or not os.getenv("JOSEONBAE_API_KEY"):
         raise ValueError("설치 경로가 비활성 상태입니다.")
     origin = os.environ["JOSEONBAE_PUBLIC_ORIGIN"].rstrip("/")
     parsed = urlsplit(origin)

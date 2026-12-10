@@ -49,9 +49,11 @@ def access_guide():
             settings()
         except (KeyError, ValueError, RuntimeError):
             return ACCESS
-        return ("시범 팀은 운영자가 제공한 설치 링크에서 Slack 권한을 확인하세요. 설치한 사람이 팀 채널에 "
+        install_url = os.environ["JOSEONBAE_PUBLIC_ORIGIN"].rstrip("/") + "/slack/install"
+        return (f"내 Slack에 설치: {install_url}\n권한을 확인하고 워크스페이스를 선택하세요. 설치한 사람이 팀 채널에 "
                 "조선배를 초대한 뒤 ‘채널 연결’을 멘션하고 ‘시작 팀 이름’으로 팀을 열어요. "
-                "팀원은 ‘참여하기’로 들어와요. 개인 Claude나 ChatGPT 연결은 선택이고 운영 키는 필요 없어요.")
+                "이미 이 채널에 팀이 있다면 ‘현황’에서 이어가세요. Claude나 ChatGPT에서 시작했다면 "
+                "공유할 목표 한 줄을 검토해 팀에 입력하세요. Slack에서 개인 앱으로 가려면 ‘내 AI 맥락’을 요청하세요.")
     return ACCESS
 
 

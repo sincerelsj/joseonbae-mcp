@@ -361,7 +361,7 @@ def slack_team_status() -> dict:
             "stage": "connected" if connected else slack_runtime.stage,
             "agent_configured": bool(os.getenv("BMA_AGENT_RUN_URL") and os.getenv("BMA_AGENT_API_KEY")),
             "personal": "팀 투표·역할 수락에는 개인 AI 연결이 필요 없습니다. 개인 Claude·ChatGPT에서 채널을 참고할 때만 직접 승인하세요.",
-            "access": "빌더 운영 주소는 API용입니다. 다른 Slack 워크스페이스에 설치하려면 관리자와 운영자 준비가 필요합니다."}
+            "access": slack_socket.bot.access_guide()}
 
 
 @tool(widget=False)
