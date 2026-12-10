@@ -1,0 +1,14 @@
+**
+!package*.json
+!ui/
+!ui/*.js
+!ui/*.jsx
+!ui/*.mjs
+!ui/*.css
+!desktop/
+!desktop/*.js
+!desktop/*.jsx
+!desktop/*.mjs
+!desktop/manifest.json
+!joseonbae/
+!joseonbae/personal_http.py
