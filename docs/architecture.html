@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>조선배 아키텍처</title>
+<meta name="claude:search" content="조선배 팀플 도우미의 구조를 한 장에 설명하는 기술 문서입니다. Slack 멘션과 빌더 대화가 MCP 서버, 빌더 Agent, SQLite를 거쳐 어떻게 처리되는지 큰 도식과 단계별 흐름, 모듈 표, 배포 경로로 보여 줍니다. 시스템 구성도, 아키텍처 개요, 요청 흐름 설명서에 해당합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference the team reads before changing code or deploying
+   IDEA a scientific plate: one large labelled figure of the machine, then numbered notes
+   PICTURE the system drawn as boxes with two coloured routes: Slack commands (prussian) and AI consultation (carmine)
+   COLOUR white ground, ink #10131a, prussian #0b4f8a for Slack, carmine #c1121f for the AI path; night #0f1217
+   TYPE Literata 600 display + Literata text
+   LAYOUT title and one-line summary, the figure full width, then flows, modules, data, deploy, guards, open work */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8e6e1);--soft:light-dark(#5b6170,#9aa0ad);--rule:light-dark(#d9dbe0,#2a2f39);--panel:light-dark(#f5f6f8,#161a22);--slack:light-dark(#0b4f8a,#6fa8e6);--ai:light-dark(#c1121f,#ff6b6b);--store:light-dark(#3d6b3a,#8fc28a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Literata,Georgia,"Apple SD Gothic Neo","Noto Serif KR",serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-weight:600;font-size:clamp(34px,5vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h2{font-weight:600;font-size:clamp(24px,3vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+h3{font-weight:600;font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:19px;color:var(--ink);max-width:62ch}
+.meta{color:var(--soft);font-size:14px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px max(5vw,16px);border-block:1px solid var(--rule);font-size:15px}
+.nav a{color:var(--slack);text-decoration:none}.nav a:hover{text-decoration:underline}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--bg);z-index:2}}
+.figwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+figure{margin:0}
+figure svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--soft);margin-top:10px;max-width:90ch}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;margin-top:10px}
+.key span::before{content:"";display:inline-block;width:22px;height:3px;margin-right:7px;vertical-align:middle;background:currentColor}
+.k1{color:var(--slack)}.k2{color:var(--ai)}.k3{color:var(--store)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.flow{border-top:3px solid var(--c);padding-top:12px}
+.flow ol{margin:8px 0 0;padding-left:1.3em}.flow li{margin-bottom:6px}
+.flow .eg{font-size:14px;color:var(--soft)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td:first-child{white-space:nowrap}
+.state{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.done{color:var(--store)}.wait{color:var(--slack)}.need{color:var(--ai)}
+.note{border-left:3px solid var(--ai);padding:4px 0 4px 14px;margin:14px 0;max-width:80ch}
+.pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;counter-reset:s}
+.pipe div{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px}
+.pipe b{display:block;margin-bottom:4px}
+.pipe small{color:var(--soft);font-size:13.5px;line-height:1.45;display:block}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft)}.stack td:first-child{white-space:normal}}
+@media(prefers-reduced-motion:no-preference){.tok{animation:go 6s linear infinite}}
+@keyframes go{from{offset-distance:0%}to{offset-distance:100%}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band wrap">
+<h1>조선배 아키텍처</h1>
+<p class="lead">Slack에서 <code>@joseonbae</code>를 부르면, 정해진 명령은 MCP 서버가 바로 카드로 답하고, 자유 질문과 대화 정리는 채널 대화를 맥락으로 붙여 빌더의 조선배 Agent(Claude)에게 묻습니다. 팀 기록은 모두 서버 한 대의 SQLite에 있습니다.</p>
+<p class="meta">기준: <code>dev</code> f4a24f4 · 2026-12-11 · 저장소 sincerelsj/joseonbae-mcp</p>
+</header>
+
+<nav class="nav" aria-label="목차"><a href="#map">전체 구조</a><a href="#flows">요청 흐름</a><a href="#modules">모듈</a><a href="#data">데이터</a><a href="#deploy">배포</a><a href="#guards">안전장치</a><a href="#open">남은 일</a></nav>
+
+<section class="band wrap" id="map">
+<h2>두 갈래 길이 한 서버를 지난다</h2>
+<figure>
+<div class="figwrap">
+<svg viewBox="0 0 1000 520" role="img" aria-label="Slack 채널과 빌더 대화에서 온 요청이 조선배 MCP 서버의 Slack 리스너, 명령 처리, 대화 기억, MCP 도구를 거쳐 SQLite에 저장되고, 자유 질문은 빌더 Agent로 넘어가는 구조">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+</defs>
+<g font-family="Literata,Georgia,serif" font-size="13" fill="currentColor">
+<!-- people -->
+<g>
+<rect x="20" y="70" width="170" height="92" rx="8" fill="none" stroke="currentColor" stroke-opacity=".5"/>
+<text x="105" y="98" text-anchor="middle" font-weight="600" font-size="15">Slack 팀 채널</text>
+<text x="105" y="120" text-anchor="middle">팀원 여럿의 대화</text>
+<text x="105" y="140" text-anchor="middle">@joseonbae 멘션 · 버튼</text>
+<rect x="20" y="330" width="170" height="92" rx="8" fill="none" stroke="currentColor" stroke-opacity=".5"/>
+<text x="105" y="358" text-anchor="middle" font-weight="600" font-size="15">빌더 대화 · 운영 API</text>
+<text x="105" y="380" text-anchor="middle">Playground · 심사</text>
+<text x="105" y="400" text-anchor="middle">/agent/v1/run</text>
+</g>
+<!-- MCP server -->
+<rect x="250" y="30" width="460" height="460" rx="10" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+<text x="270" y="56" font-weight="600" font-size="15">조선배 MCP 서버</text>
+<text x="270" y="75" fill="var(--soft)" font-size="12.5">빌더 호스팅 컨테이너 1개 · Python · release 브랜치 빌드</text>
+<g>
+<rect x="270" y="95" width="200" height="66" rx="7" fill="var(--panel)" stroke="var(--slack)"/>
+<text x="370" y="122" text-anchor="middle" font-weight="600">Slack 리스너</text>
+<text x="370" y="142" text-anchor="middle" font-size="12">Socket Mode · 앱당 1개만</text>
+<rect x="490" y="95" width="200" height="66" rx="7" fill="var(--panel)" stroke="var(--slack)"/>
+<text x="590" y="122" text-anchor="middle" font-weight="600">명령·버튼 처리</text>
+<text x="590" y="142" text-anchor="middle" font-size="12">현황 · 역할 · 일정 · 자료</text>
+<rect x="270" y="195" width="200" height="66" rx="7" fill="var(--panel)" stroke="var(--store)"/>
+<text x="370" y="222" text-anchor="middle" font-weight="600">대화 기억</text>
+<text x="370" y="242" text-anchor="middle" font-size="12">채널당 300개 · 14일</text>
+<rect x="490" y="195" width="200" height="66" rx="7" fill="var(--panel)" stroke="var(--ai)"/>
+<text x="590" y="222" text-anchor="middle" font-weight="600">상담 연결</text>
+<text x="590" y="242" text-anchor="middle" font-size="12">질문 + 팀 요약 + 최근 대화</text>
+<rect x="270" y="330" width="420" height="66" rx="7" fill="var(--panel)" stroke="var(--ai)"/>
+<text x="480" y="357" text-anchor="middle" font-weight="600">MCP 도구 47개 · /mcp</text>
+<text x="480" y="377" text-anchor="middle" font-size="12">팀 생성 · 조건 · 자료(GitHub 포함) · 투표 · 분담 · 회의 · 일정 · 제출 점검</text>
+<rect x="270" y="420" width="420" height="52" rx="7" fill="none" stroke="var(--store)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="480" y="443" text-anchor="middle" font-weight="600">SQLite · /tmp/joseonbae/projects.sqlite3</text>
+<text x="480" y="461" text-anchor="middle" font-size="12">팀 상태 · 키 해시 · Slack 연결 · 대화 · 재배포 때 초기화</text>
+</g>
+<!-- Builder agent -->
+<rect x="770" y="170" width="210" height="150" rx="10" fill="var(--bg)" stroke="var(--ai)" stroke-width="1.5"/>
+<text x="875" y="198" text-anchor="middle" font-weight="600" font-size="15">빌더 조선배 Agent</text>
+<text x="875" y="222" text-anchor="middle">Claude · 지시문</text>
+<text x="875" y="242" text-anchor="middle">Knowledge · 스킬 10</text>
+<text x="875" y="262" text-anchor="middle">세션 컨텍스트(대화 기억)</text>
+<text x="875" y="290" text-anchor="middle" font-size="12" fill="var(--soft)">MCP 버전에 고정됨</text>
+<!-- external -->
+<rect x="770" y="400" width="210" height="72" rx="8" fill="none" stroke="currentColor" stroke-opacity=".5"/>
+<text x="875" y="426" text-anchor="middle" font-weight="600">외부 API</text>
+<text x="875" y="446" text-anchor="middle" font-size="12">Slack Web API · GitHub API</text>
+<text x="875" y="463" text-anchor="middle" font-size="12">(공개 저장소 GET만)</text>
+<!-- arrows: slack path -->
+<g fill="none" stroke="var(--slack)" stroke-width="2" marker-end="url(#a)">
+<path d="M190 105H268"/>
+<path d="M470 128H488"/>
+<path d="M590 95V20H105V68"/>
+</g>
+<text x="229" y="98" text-anchor="middle" font-size="12" fill="var(--slack)">이벤트</text>
+<text x="350" y="15" text-anchor="middle" font-size="12" fill="var(--slack)">카드 게시 (chat.postMessage)</text>
+<!-- store path -->
+<g fill="none" stroke="var(--store)" stroke-width="2" marker-end="url(#a)">
+<path d="M370 161V193"/>
+<path d="M270 245H259V446H268"/>
+<path d="M690 112H701V446H692"/>
+<path d="M480 396V418"/>
+</g>
+<text x="378" y="182" font-size="12" fill="var(--store)">일반 메시지 저장</text>
+<!-- ai path -->
+<g fill="none" stroke="var(--ai)" stroke-width="2" marker-end="url(#a)">
+<path d="M590 161V193"/>
+<path d="M690 228H768"/>
+<path d="M190 376H268" stroke="currentColor" stroke-opacity=".55"/>
+<path d="M800 320V360H692" />
+<path d="M875 320V398" stroke="currentColor" stroke-opacity=".55"/>
+</g>
+<path d="M190 345C240 345 240 300 768 300" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2" marker-end="url(#a)"/>
+<text x="729" y="212" text-anchor="middle" font-size="12" fill="var(--ai)">/agent/v1/run</text>
+<text x="760" y="378" text-anchor="end" font-size="12" fill="var(--ai)">도구 호출</text>
+</g>
+</svg>
+</div>
+<figcaption>파란 길은 AI 없이 끝나는 명령과 버튼, 빨간 길은 Claude가 답하는 상담과 빌더 대화, 초록은 저장입니다. 모든 길이 컨테이너 하나 안의 SQLite로 모입니다.</figcaption>
+<div class="key"><span class="k1">Slack 명령·카드</span><span class="k2">AI 상담·도구 호출</span><span class="k3">저장</span></div>
+</figure>
+</section>
+
+<section class="band wrap" id="flows">
+<h2>요청은 세 가지 흐름으로 처리된다</h2>
+<div class="cols">
+<div class="flow" style="--c:var(--slack)">
+<h3>1. 명령과 버튼</h3>
+<p class="eg"><code>@joseonbae 현황</code>, <b>참여하기</b> 버튼</p>
+<ol>
+<li>Slack이 Socket Mode 웹소켓으로 이벤트를 보냅니다. 서버는 3초 안에 먼저 받았다고 응답합니다.</li>
+<li><code>slack_socket.decode</code>가 워크스페이스·채널·사용자를 확인하고, 같은 이벤트는 한 번만 처리합니다.</li>
+<li><code>slack_bot</code>·<code>slack_facilitation</code>이 팀 기록을 읽고 고친 뒤 <code>slack_cards</code>로 카드를 만들어 게시합니다.</li>
+</ol>
+<p class="eg">AI를 쓰지 않아 빠르고 결과가 일정합니다.</p>
+</div>
+<div class="flow" style="--c:var(--ai)">
+<h3>2. 자유 질문과 대화 정리</h3>
+<p class="eg"><code>@joseonbae 첫 모임 어떻게 해?</code>, <code>@joseonbae 대화 정리</code></p>
+<ol>
+<li>정해진 명령이 아니면 상담으로 넘어갑니다.</li>
+<li>질문, 팀 요약(목표·마감·결정·업무), 최근 채널 대화(팀 별칭)를 묶어 빌더 Agent의 <code>/agent/v1/run</code>을 부릅니다. 팀원마다 세션을 따로 둡니다.</li>
+<li>답을 받아 키·토큰을 가린 뒤 게시합니다. 대화 정리는 결정 후보만 보여 주고 확정은 버튼으로 넘깁니다.</li>
+</ol>
+<p class="eg">빌더 주소가 없으면 "준비 중" 안내만 나옵니다.</p>
+</div>
+<div class="flow" style="--c:var(--ai)">
+<h3>3. 빌더 대화</h3>
+<p class="eg">Playground, 운영 API, 공모전 심사</p>
+<ol>
+<li>사용자가 빌더 Agent와 바로 대화합니다.</li>
+<li>Agent는 지시문·Knowledge·스킬에 따라 MCP 도구(<code>create_project</code>, <code>draft_plan</code> 등)를 부릅니다.</li>
+<li>도구는 Slack 흐름과 같은 SQLite를 읽고 씁니다. 그래서 빌더에서 만든 팀도 Slack 채널과 연결할 수 있습니다.</li>
+</ol>
+<p class="eg">Agent는 특정 MCP 릴리즈 버전에 고정됩니다.</p>
+</div>
+</div>
+</section>
+
+<section class="band wrap" id="modules">
+<h2>모듈마다 맡은 일이 나뉜다</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>모듈</th><th>맡은 일</th></tr></thead>
+<tbody>
+<tr><td><code>server.py</code></td><td>FastMCP 서버. MCP 도구 정의, <code>/mcp</code>·<code>/health</code>, API 키 인증, 허용 Host 검사, Slack 런타임 시작</td></tr>
+<tr><td><code>submission.py</code></td><td>제출판 진입점. 외부 DB·Notion·Google 설정이 있으면 시작을 거부하고 도구 4개를 뺍니다</td></tr>
+<tr><td><code>slack_socket.py</code></td><td>Socket Mode 연결, 이벤트 필터, 명령 분기, 스레드 답장, 다른 서버가 붙어 있으면 대기</td></tr>
+<tr><td><code>slack_bot.py</code></td><td>명령 실행, 빌더 상담 호출(세션·409 재시도), 대화 정리, GitHub 자료 카드</td></tr>
+<tr><td><code>slack_facilitation.py</code></td><td>자료 받기·팀 일정·회의 같은 진행 흐름과 입력창</td></tr>
+<tr><td><code>slack_cards.py</code></td><td>Slack 카드 생성과 정리(키·URL·이메일 가림)</td></tr>
+<tr><td><code>slack_room.py</code></td><td>채널과 팀, Slack 사용자와 팀원 연결, 중복 이벤트 방지</td></tr>
+<tr><td><code>slack_conversation.py</code></td><td>채널 대화 저장·삭제·보충, 읽기 켜기와 끄기</td></tr>
+<tr><td><code>github_repo.py</code></td><td>공개 GitHub 저장소 요약과 역할 후보</td></tr>
+<tr><td><code>store.py</code></td><td>SQLite(또는 개발판 PostgreSQL) 접근, 프로젝트 상태와 키 해시, 리비전 충돌 감지</td></tr>
+<tr><td><code>workflow.py</code></td><td>조건·분담·발표 초안·부담 계산·회의 후보·제출 점검</td></tr>
+<tr><td><code>references.py</code></td><td>PDF·DOCX·PPTX·HWPX 본문 추출, 날짜·발표 조건 후보</td></tr>
+<tr><td><code>folder.py</code></td><td>팀 폴더 ZIP·Markdown·ICS 내보내기(시각은 UTC로 기록)</td></tr>
+<tr><td><code>ui/</code></td><td>MCP Apps 위젯과 미리보기 화면(React, esbuild)</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="band wrap" id="data">
+<h2>팀 기록은 컨테이너 안에만 있고 재배포하면 사라진다</h2>
+<div class="cols">
+<div>
+<h3>저장하는 것</h3>
+<p>프로젝트 상태(JSON 한 덩어리와 리비전), 접근 키·초대 코드의 해시, 채널↔팀과 Slack 사용자↔팀원 연결, 처리한 이벤트 영수증(하루), 채널 대화(채널당 최근 300개·14일, 끄면 즉시 삭제)를 저장합니다.</p>
+<p>외부 DB는 빌더 검수에서 반려되어 쓰지 않습니다. 플랫폼 밖으로 나가는 것은 Slack 응답, 빌더 상담 요청, 공개 GitHub 조회뿐입니다.</p>
+</div>
+<div>
+<h3>사라지는 때</h3>
+<p>새 MCP 릴리즈 배포, 배포 중지 후 재시작, 컨테이너 교체 때 팀 기록·키·Slack 연결이 모두 사라집니다. 최근 7일 동안 저절로 재시작한 적은 없습니다.</p>
+<p class="note"><code>slack_team_status</code>의 <code>server_started_at</code>과 <code>projects</code>로 초기화를 알아챕니다. 심사 기간에는 MCP를 다시 배포하지 않습니다.</p>
+</div>
+</div>
+</section>
+
+<section class="band wrap" id="deploy">
+<h2>코드는 dev에서 빌더 Agent까지 다섯 단계를 지난다</h2>
+<div class="pipe">
+<div><b>dev</b><small>이슈 단위로 고치고 테스트(142개)를 통과시켜 커밋</small></div>
+<div><b>release</b><small><code>git push origin dev:release</code> · Windows·macOS·Linux CI</small></div>
+<div><b>MCP 릴리즈</b><small>빌더가 release를 Git 빌드 · 자동 검수 1~2분 · 시크릿은 릴리즈마다 입력</small></div>
+<div><b>Agent 카드</b><small>MCP 도구 카드의 버전을 새 릴리즈로 바꾸고 도구 선택</small></div>
+<div><b>Agent 릴리즈</b><small>운영자 검수(수동) 후 배포 · 호출 주소가 공모전 제출물</small></div>
+</div>
+<p class="note">빌더에서 확인한 규칙: 외부 DB와 외부 MCP 연결은 반려됩니다. MCP 릴리즈의 자원 수는 반드시 1개여야 합니다. 마감은 2026-12-12(토) 15:00 KST입니다.</p>
+</section>
+
+<section class="band wrap" id="guards">
+<h2>안전장치는 코드에 들어 있다</h2>
+<div class="cols">
+<div><h3>Slack 리스너는 하나만</h3><p>Slack이 알려 주는 연결 수(<code>num_connections</code>)가 2 이상이면 뒤에 뜬 서버는 이벤트를 받지 않고 20~60초마다 다시 확인합니다. 배포가 겹쳐도 팀 기록이 갈라지지 않습니다.</p></div>
+<div><h3>키는 해시로, 화면에서는 가림</h3><p>접근 키는 SHA-256 해시로만 저장합니다. Slack 카드와 상담 요청에서는 무작위로 보이는 긴 문자열, URL, 이메일, Slack 토큰을 가립니다.</p></div>
+<div><h3>읽기와 확정을 나눔</h3><p>채널 대화와 자료 속 문장은 자료로만 다룹니다. 담당·기한·승인은 당사자가 버튼이나 입력창으로 확정해야 저장됩니다.</p></div>
+<div><h3>동의와 끄기</h3><p>팀을 시작할 때 대화를 읽는다고 알립니다. 누구나 <code>대화 읽기 끄기</code>로 끌 수 있고, 끄면 읽어 둔 대화를 지웁니다.</p></div>
+</div>
+</section>
+
+<section class="band wrap" id="open">
+<h2>남은 일은 빌더 검수와 권한 승인에 달려 있다</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>이슈</th><th>내용</th><th>상태</th></tr></thead>
+<tbody>
+<tr><td>#5</td><td>세션 작업 공간을 뺀 Agent v1.3.3 배포, 상담 주소 연결</td><td><span class="state wait">Agent 검수 중</span></td></tr>
+<tr><td>#9</td><td>쓰지 않는 도구 8개를 Agent에서 선택 해제(47→39)</td><td><span class="state wait">다음 Agent 릴리즈 때</span></td></tr>
+<tr><td>#10</td><td>채널 대화 읽기: 구현·테스트 완료, 실제 수집 확인</td><td><span class="state need">Slack 앱 권한 재승인 필요</span></td></tr>
+<tr><td>#12</td><td>실사용 도구 오류율 재측정, SDK 2.x(<code>server/discover</code>)</td><td><span class="state wait">배포 뒤</span></td></tr>
+<tr><td>#7</td><td>재배포 후 복구 파일(2단계)</td><td><span class="state wait">#8 답변 뒤 결정</span></td></tr>
+<tr><td>#8</td><td>운영팀 문의: 외부 연결, 영구 볼륨, GitHub, Host</td><td><span class="state need">문의 발송 필요</span></td></tr>
+<tr><td>#14</td><td>macOS CI 러너 용량 부족</td><td><span class="state wait">재실행</span></td></tr>
+<tr><td>#1~#4, #6, #11, #13</td><td>브랜치·크로스 플랫폼·로컬 Slack·409·다중 인스턴스·GitHub·마스킹</td><td><span class="state done">완료</span></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<footer class="band wrap">
+<p>이 문서는 저장소의 <code>docs/architecture.html</code>입니다. 코드 구조가 바뀌면 함께 고칩니다.</p>
+</footer>
+</body>
+</html>
