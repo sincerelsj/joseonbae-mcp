@@ -75,11 +75,15 @@ def readable(event):
             and not event.get("bot_id") and bool(event.get("user")) and bool(event.get("ts")))
 
 
-def record(team, channel, event):
-    """Store one human channel message if reading is on. Returns True when stored."""
+def record(team, channel, event, bot_id=None):
+    """Store one human channel message if reading is on. Returns True when stored.
+
+    A message that calls the bot is a command answered on its own, not team conversation."""
     if not readable(event) or not reading(team, channel):
         return False
     text = (event.get("text") or "").strip()
+    if bot_id and f"<@{bot_id}>" in text:
+        return False
     if not text and event.get("files"):
         text = "(파일 공유)"
     if not text:
@@ -111,7 +115,7 @@ def backfill(web, team, channel, bot_id=None, limit=50):
         return MISSING_SCOPE if error in ("missing_scope", "not_allowed_token_type") else 0
     stored = 0
     for message in reversed(history):
-        if message.get("user") != bot_id and record(team, channel, dict(message, type="message")):
+        if message.get("user") != bot_id and record(team, channel, dict(message, type="message"), bot_id):
             stored += 1
     return stored
 

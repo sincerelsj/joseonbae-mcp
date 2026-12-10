@@ -172,7 +172,7 @@ class Listener:
             if not slack_room.first_delivery(message_id):
                 return
             if data[0] == "observe":
-                slack_conversation.record(who.team, who.channel, data[2]["event"])
+                slack_conversation.record(who.team, who.channel, data[2]["event"], self.bot_id)
                 return
             # Answer a mention inside a thread in that thread.
             thread = (req.payload.get("event") or {}).get("thread_ts") if req.type == "events_api" else None
@@ -332,7 +332,7 @@ class Listener:
             return
         if not room:
             raise ValueError("팀을 먼저 열어 주세요.")
-        return bot.action(self.api, who, room, op, args, values, web=web)
+        return bot.action(self.api, who, room, op, args, values, web=web, bot_id=self.bot_id)
 
 
 class Runtime:

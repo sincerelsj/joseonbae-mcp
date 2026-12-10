@@ -101,6 +101,8 @@ class SlackFlow(unittest.TestCase):
         self.assertIsNone(self.say(1, f"<@{USERS[0]}> 그럼 나는 자료 조사", "200.2"))
         self.assertIsNone(self.say(2, "봇 메시지", "200.3", bot_id="B1"))
         self.assertIsNone(self.say(2, "수정한 메시지", "200.4", subtype="message_changed"))
+        # A message that calls Joseonbae is a command, answered on its own, not team conversation.
+        self.assertIsNone(self.say(0, f"<@{BOT}> 현황", "200.5"))
         self.assertEqual(recent(), ["하늘: 나는 발표 맡을게", "바다: @하늘 그럼 나는 자료 조사"])
 
         with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
@@ -143,6 +145,7 @@ class SlackFlow(unittest.TestCase):
         self.join(self.mention(0, "시작 팀"), 0, "하늘")
         self.web.conversations_history.return_value = {"messages": [
             {"type": "message", "user": USERS[0], "text": "재시작 전에 한 말", "ts": "600.2"},
+            {"type": "message", "user": USERS[0], "text": f"<@{BOT}> 대화 정리", "ts": "600.3"},
             {"type": "message", "user": BOT, "bot_id": "B1", "text": "봇 카드", "ts": "600.1"}]}
         with patch.dict(os.environ, {"BMA_AGENT_RUN_URL": "https://example.org/agent/v1/run",
                                     "BMA_AGENT_API_KEY": "test-key"}), patch.object(slack_bot.httpx, "post") as post:
@@ -152,6 +155,7 @@ class SlackFlow(unittest.TestCase):
                 expected_attempts=2)
             self.assertIn("하늘: 재시작 전에 한 말", post.call_args.kwargs["json"]["input_value"])
         self.assertNotIn("봇 카드", " ".join(slack_conversation.recent(TEAM, CHANNEL)))
+        self.assertNotIn("대화 정리", " ".join(slack_conversation.recent(TEAM, CHANNEL)))
 
     def test_summary_explains_a_missing_history_scope(self):
         self.join(self.mention(0, "시작 팀"), 0, "하늘")

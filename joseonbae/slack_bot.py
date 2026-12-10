@@ -499,7 +499,7 @@ def alignment_card(pid, data, op, args):
     return cards.card("작업 통합 점검 · 나에게만 표시", "\n".join(rows), buttons)
 
 
-def action(api, identity, room, op, args, values=None, web=None):
+def action(api, identity, room, op, args, values=None, web=None, bot_id=None):
     """Return (card, private). Never return a raw MCP tool result to Slack."""
     pid = room["project"]
     if not args or args[0] != pid:
@@ -591,7 +591,7 @@ def action(api, identity, room, op, args, values=None, web=None):
             summary = question.replace(" ", "") in ("대화정리", "대화요약", "대화정리해줘")
             filled = 0
             if summary and web is not None:
-                filled = slack_conversation.backfill(web, identity.team, identity.channel)
+                filled = slack_conversation.backfill(web, identity.team, identity.channel, bot_id)
             conversation = slack_conversation.recent(identity.team, identity.channel, pid)
             if summary:
                 if filled == slack_conversation.MISSING_SCOPE:
