@@ -19,6 +19,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip==26.3 && python -m pip in
     && useradd --uid 10001 --gid 10001 --no-create-home joseonbae \
     && install -d -o joseonbae -g joseonbae /var/lib/joseonbae
 COPY joseonbae/*.py ./joseonbae/
+COPY miniapp/ ./miniapp/
 COPY joseonbae/project_views.sql ./joseonbae/
 COPY joseonbae/supabase-root.crt ./joseonbae/
 COPY builder-instructions.md ./

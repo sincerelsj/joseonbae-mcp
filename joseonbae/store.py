@@ -103,7 +103,9 @@ def new_key(con, pid, kind, actor):
 
 def stamp_state(state):
     from .alignment import basis
+    from .team_access import purge
     from .workflow import stable_id
+    purge(state)
     state["goal_version"] = stable_id([state["brief"], state["topic"]])
     state["active_basis"] = basis(state)
     if state.get("facilitation"):
@@ -165,6 +167,36 @@ class Room:
         if self.role != "member" or self.actor not in names(self.state):
             raise ValueError("개인 참여는 해당 팀원의 초대 코드로 입장한 뒤 할 수 있습니다.")
 
+    def set_task_status(self, plan_id, task_id, status):
+        plan = self.state["plan"]
+        if plan and plan["inputs_id"] != stable_id([self.state["brief"], self.state["topic"]]):
+            raise ValueError("팀 목표나 조건이 바뀌었습니다. 새 기준으로 계획을 확인해 주세요.")
+        task = next((t for t in plan["tasks"] if t["id"] == task_id), None) if plan and plan["id"] == plan_id else None
+        if not task or (self.role != "owner" and self.actor != task["owner"]):
+            raise ValueError("현재 계획에서 변경 가능한 업무를 선택해 주세요.")
+        task["status"] = status
+        if status == "진행 중":
+            self.state.setdefault("first_task_started_at", datetime.now(KST).isoformat())
+
+    def set_availability(self, windows):
+        self.member()
+        self.state["availability"][self.actor] = [w.model_dump(mode="json") for w in windows]
+
+
+def save_state(record, before):
+    """Commit under the project lock. App pairing must not invalidate teammates' edits."""
+    state = record.state
+    after = json.dumps(state, ensure_ascii=False)
+    if after == before:
+        return
+    old = json.loads(before)
+    old.pop("miniapp", None)
+    changed = old != {k: v for k, v in state.items() if k != "miniapp"}
+    if changed:
+        stamp_state(state)
+        after = json.dumps(state, ensure_ascii=False)
+    record.con.execute("UPDATE projects SET revision=revision+?,state=? WHERE id=?", (int(changed), after, record.pid))
+
 
 @contextmanager
 def room(key, *, write=False, expected=None):
@@ -196,11 +228,7 @@ def room(key, *, write=False, expected=None):
             old_roster = set(names(state))
             yield record
             if write:
-                after = json.dumps(state, ensure_ascii=False)
-                if after != before:
-                    stamp_state(state)
-                    after = json.dumps(state, ensure_ascii=False)
-                    con.execute("UPDATE projects SET revision=revision+1,state=? WHERE id=?", (after, record.pid))
+                save_state(record, before)
                 for name in old_roster - set(names(state)):
                     con.execute("DELETE FROM credentials WHERE project=? AND actor=? AND kind!='owner'", (record.pid, name))
     finally:
@@ -208,6 +236,7 @@ def room(key, *, write=False, expected=None):
 
 
 def view(key):
+    from .team_access import public_info
     from .alignment import report
     from .team_check import summary
     from .production import board
@@ -227,6 +256,7 @@ def view(key):
                 "expired": bool(p.get("closes_at") and datetime.fromisoformat(p["closes_at"]) <= now),
                 "my_vote": p["votes"].get(r.actor) if r.role == "member" else None})
         return {"project_key": key, "project_id": r.pid, "revision": r.revision, "access": r.role, "actor": r.actor,
+                "team_connection": public_info(r.pid, s),
                 "video_example": active(s), "is_example": bool(s.get("video_example")), "team_check": summary(s),
                 "alignment": report(s, r.actor if r.role == "member" else None),
                 "created_at": s.get("created_at"), "first_task_started_at": s.get("first_task_started_at"),

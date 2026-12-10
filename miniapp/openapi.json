@@ -1,0 +1,1151 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "조선배 팀 미니앱 API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/teams/{team_code}/connections": {
+      "post": {
+        "operationId": "pair",
+        "summary": "10분 1회용 코드를 개인 앱 연결로 교환",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Pair"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_code}": {
+      "get": {
+        "operationId": "getTeam",
+        "summary": "팀 목표·분담·일정·회의와 내 권한 조회",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "memberBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        }
+      }
+    },
+    "/teams/{team_code}/tasks/{task_id}": {
+      "patch": {
+        "operationId": "setTask",
+        "summary": "확정한 내 업무의 상태 저장",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "memberBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_code}/updates": {
+      "post": {
+        "operationId": "shareUpdate",
+        "summary": "내 업무의 선택한 결과 요약 공유",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "memberBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Work"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_code}/ideas": {
+      "post": {
+        "operationId": "shareIdea",
+        "summary": "팀에 아이디어 한 건 공유",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "memberBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Idea"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_code}/availability": {
+      "put": {
+        "operationId": "setAvailability",
+        "summary": "직접 선택한 내 회의 가능 시간 저장",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "memberBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Availability"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_code}/connections/current": {
+      "delete": {
+        "operationId": "disconnect",
+        "summary": "현재 앱 연결 해제",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "memberBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Team": {
+        "type": "object",
+        "properties": {
+          "team_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "me": {
+            "type": "string"
+          },
+          "plan_state": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "schema": {
+            "const": "joseonbae.miniapp.v1"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "read",
+              "contribute"
+            ]
+          },
+          "goal": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "topic": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "success_criteria": {
+                "type": "string"
+              },
+              "target_user": {
+                "type": "string"
+              },
+              "due_date": {
+                "type": "string"
+              },
+              "due_time": {
+                "type": "string"
+              },
+              "submission_format": {
+                "type": "string"
+              },
+              "requirements": {
+                "type": "string"
+              },
+              "presentation_date": {
+                "type": "string"
+              },
+              "deliverables": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "version",
+              "topic",
+              "deliverables",
+              "details"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "plan_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "due": {
+                  "type": "string"
+                },
+                "due_time": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "milestone": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "done_when": {
+                  "type": "string"
+                },
+                "meeting_id": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "mine": {
+                  "type": "boolean"
+                },
+                "uses": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "owner",
+                "due",
+                "mine",
+                "version",
+                "summary",
+                "uses"
+              ]
+            }
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "meetings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "held_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "next_check_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "same_goal": {
+                  "type": "boolean"
+                },
+                "decisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "open_questions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "owner": {
+                        "type": "string"
+                      },
+                      "due": {
+                        "type": "string"
+                      },
+                      "due_time": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "owner",
+                      "due",
+                      "due_time"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "held_at",
+                "next_check_at",
+                "same_goal",
+                "decisions",
+                "open_questions",
+                "actions"
+              ]
+            }
+          },
+          "agenda": {
+            "type": "object",
+            "properties": {
+              "progress": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "sessions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "warn": {
+                      "type": "integer"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "start",
+                    "end",
+                    "kind",
+                    "owner",
+                    "status",
+                    "warn",
+                    "duration"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "progress",
+              "sessions"
+            ]
+          },
+          "availability": {
+            "type": "object",
+            "properties": {
+              "mine": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ]
+                }
+              },
+              "answered": {
+                "type": "boolean"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "mine",
+              "answered",
+              "pending",
+              "candidates"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                },
+                "suggestion": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason",
+                "suggestion"
+              ]
+            }
+          }
+        },
+        "required": [
+          "team_code",
+          "title",
+          "me",
+          "plan_state",
+          "basis",
+          "schema",
+          "revision",
+          "scope",
+          "goal",
+          "members",
+          "plan_id",
+          "tasks",
+          "ideas",
+          "meetings",
+          "agenda",
+          "availability",
+          "issues"
+        ]
+      },
+      "Connection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          },
+          "app_name": {
+            "type": "string"
+          },
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          },
+          "team_code": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "read",
+              "contribute"
+            ]
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Unix seconds (UTC)"
+          }
+        },
+        "required": [
+          "id",
+          "member",
+          "app_name",
+          "access_token",
+          "token_type",
+          "team_code",
+          "scope",
+          "expires_at"
+        ]
+      },
+      "Saved": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "const": true
+          }
+        },
+        "required": [
+          "saved"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Pair": {
+        "additionalProperties": false,
+        "properties": {
+          "pairing_code": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Pairing Code",
+            "type": "string"
+          },
+          "app_name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "App Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairing_code",
+          "app_name"
+        ],
+        "title": "Pair",
+        "type": "object"
+      },
+      "TaskChange": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "plan_id": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "대기",
+              "진행 중",
+              "완료"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "plan_id",
+          "status"
+        ],
+        "title": "TaskChange",
+        "type": "object"
+      },
+      "Work": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "basis": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Basis",
+            "type": "string"
+          },
+          "task_id": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Task Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "summary": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "sources": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Sources",
+            "type": "string"
+          },
+          "blocker": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Blocker",
+            "type": "string"
+          },
+          "target": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Target",
+            "type": "string"
+          },
+          "seconds": {
+            "default": 0,
+            "maximum": 86400,
+            "minimum": 0,
+            "title": "Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "basis",
+          "task_id",
+          "version",
+          "summary"
+        ],
+        "title": "Work",
+        "type": "object"
+      },
+      "Idea": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idea": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Idea",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "idea"
+        ],
+        "title": "Idea",
+        "type": "object"
+      },
+      "Window": {
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "Window",
+        "type": "object"
+      },
+      "Availability": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 30,
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "windows"
+        ],
+        "title": "Availability",
+        "type": "object"
+      }
+    },
+    "responses": {
+      "Error401": {
+        "description": "연결 확인 또는 재발급",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "읽기 전용 또는 다른 담당자",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "최신 상태 조회 후 재확인",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "본문 크기 초과",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "JSON 필요",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "입력 확인",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "memberBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "1인·1팀·1앱에 한정된 30일 토큰"
+      }
+    }
+  }
+}

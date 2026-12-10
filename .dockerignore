@@ -5,7 +5,14 @@
 !requirements.txt
 !builder-instructions.md
 !joseonbae/
+!miniapp/
+!miniapp/*.html
+!miniapp/*.js
+!miniapp/*.css
+!miniapp/README.md
+!miniapp/openapi.json
 !joseonbae/*.py
+joseonbae/miniapp_demo.py
 !joseonbae/project_views.sql
 !joseonbae/supabase-root.crt
 !ui/

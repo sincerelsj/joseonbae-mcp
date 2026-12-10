@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Check, ChevronRight, Copy, FileText, UsersRound } from "lucide-react";
 import { MemberInvites, RoleSurvey, VoteList, MeetingPanel } from "./team.jsx";
+import { TeamConnections } from "./team-connections.jsx";
 import { AssignmentReview } from "./plan.jsx";
 import { pollCalendar } from "./calendar.js";
 
@@ -212,6 +213,7 @@ export function Gather({v,view,call,go,bridge,saveFile,syncWarning}) {
         </>}
         {active&&polls.length>0&&<details><summary>진행 중인 투표 {polls.length}개</summary><OpenVotes {...{v,call,polls,saveFile}}/></details>}
         <Invite {...{v,call,bridge}}/>
+        {!v.is_example&&<TeamConnections key={v.project_id+v.actor} v={v} call={call}/>}
         {latest.length>0&&<details><summary>최근 질문과 답변</summary>{latest.map(x=>
           <section key={x.id} className="stack g-past"><strong>{x.question}</strong>{x.context&&<blockquote>{x.context}</blockquote>}<Answers item={x}/></section>)}</details>}
         <div className="actions g-related">

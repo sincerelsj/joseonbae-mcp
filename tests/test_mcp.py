@@ -778,7 +778,8 @@ class BrowserTests(unittest.TestCase):
     def test_offline_without_any_account(self):
         out=Path(__file__).resolve().parents[1]/"build"
         with ZipFile(out/"joseonbae-personal.zip") as z:
-            self.assertEqual(set(z.namelist()),{"joseonbae.mcpb","joseonbae-offline.html","시작하기.md"})
+            self.assertEqual(set(z.namelist()),{"joseonbae.mcpb","joseonbae-offline.html","시작하기.md","joseonbae-miniapp-starter.zip"})
+            self.assertEqual(z.read("joseonbae-miniapp-starter.zip"),(out/"joseonbae-miniapp-starter.zip").read_bytes())
             self.assertEqual(z.read("joseonbae.mcpb"),(out/"joseonbae.mcpb").read_bytes())
         with self.chromium() as (browser,expect),browser.new_context(offline=True,viewport={"width":360,"height":800}) as context:
             page=context.new_page()

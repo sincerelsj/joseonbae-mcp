@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Progress, Compare, Assist } from "./coordination.jsx";
 import { meetingCalendar } from "./calendar.js";
+import { TeamConnections } from "./team-connections.jsx";
 
 export function RoleSurvey({v, call}) {
   const saved = v.preferences?.[v.actor] || {};
@@ -107,6 +108,7 @@ export function Team({v,call,saveFile,initialPart,go,view,ask}) {
       <button onClick={()=>go("team","assist")}>AI에게 초안 맡기기</button></div>
       {v.brief.leader&&<p>수락한 조장 · {v.brief.leader}</p>}
       <div className="team-people">{v.brief.members.map(m=><div key={m.name} className="sectionline"><strong>{m.name}</strong><span>{v.preferences?.[m.name]?.preferred||m.role||"희망 역할 미정"}</span></div>)}</div>{own&&<section className="card stack"><h2>팀원 초대</h2><MemberInvites members={members} call={call}/></section>}
+      <TeamConnections key={v.project_id+v.actor} v={v} call={call}/>
       <RoleSurvey v={v} call={call}/></div>
       <div hidden={part!=="date"}><MeetingPanel {...{v,call,saveFile}}/></div></div>;
 }

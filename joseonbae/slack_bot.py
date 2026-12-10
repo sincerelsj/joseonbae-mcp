@@ -15,6 +15,7 @@ from .workflow import Brief, KST, RolePreferences, Task, Slide
 from .tool_boundary import data_only, unsafe, REJECTED
 
 HELP = ("개인 AI 연결 없이 참여할 수 있어요. 혼자 살펴보려면 멘션 뒤에 ‘연습’을 적어 보세요.\n"
+        "‘개인 메모리 연결’에서 팀 코드와 본인용 1회 코드를 받아 개인 AI나 웹 미니앱에서 팀 기록을 보세요.\n"
         "비 마이 에이전트 영상팀은 멘션 뒤에 공식 요강 링크만 붙이면 조건을 미리 볼 수 있어요.\n"
         "대표는 ‘시작 팀 이름’ 또는 ‘연결’로 팀을 열어요. 각자 참여하기를 눌러 주세요.\n"
         "‘팀 목표’로 기준을 확인하고 브레인스토밍 → 큰 계획 → 역할 → 세부 일정 → 진행 관리로 이어 가세요.\n"

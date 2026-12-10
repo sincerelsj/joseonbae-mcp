@@ -12,3 +12,6 @@
 !desktop/manifest.json
 !joseonbae/
 !joseonbae/personal_http.py
+!joseonbae/miniapp_origin.py
+!miniapp/
+!miniapp/client.js

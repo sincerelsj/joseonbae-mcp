@@ -18,7 +18,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
 from . import notion, slack, store, workspace, video_example, team_check
-from . import slack_room, slack_socket, alignment
+from . import slack_room, slack_socket, alignment, team_access, miniapp_api
 from .production import Scene, production_files
 from .references import preview_reference, public_link, reference
 from .workflow import (KST, Brief, Long, Name, RolePreferences, Short, Slide, Task, Window, approve,
@@ -469,16 +469,36 @@ def approve_plan(project_key: str, draft_id: str) -> types.CallToolResult:
 def set_task_status(project_key: str, plan_id: str, task_id: str, status: Literal["대기","진행 중","완료"]) -> types.CallToolResult:
     """확정된 계획의 업무 상태를 변경합니다. 팀원은 본인 업무만 변경합니다."""
     with store.room(project_key, write=True) as r:
-        plan = r.state["plan"]
-        t = next((t for t in plan["tasks"] if t["id"] == task_id), None) if plan and plan["id"] == plan_id else None
-        if plan and plan["inputs_id"] != stable_id([r.state["brief"], r.state["topic"]]):
-            raise ValueError("팀 목표나 조건이 바뀌었습니다. 새 기준으로 계획을 확인해 주세요.")
-        if not t or (r.role != "owner" and r.actor != t["owner"]):
-            raise ValueError("현재 계획에서 변경 가능한 업무를 선택해 주세요.")
-        t["status"] = status
-        if status == "진행 중":
-            r.state.setdefault("first_task_started_at", datetime.now(KST).isoformat())
+        r.set_task_status(plan_id, task_id, status)
     return result(project_key)
+
+
+@mcp.tool(meta={"ui": {"visibility": ["app"]}}, structured_output=False,
+          annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
+def issue_personal_connection(project_key: str, member: Name | None = None,
+                              scope: Literal["read", "contribute"] = "contribute") -> types.CallToolResult:
+    """개인 연결 코드 발급. 팀원은 본인, 대표는 선택한 팀원만 가능. 코드는 개인 화면에서 전달합니다."""
+    with store.room(project_key, write=True) as r:
+        packet = team_access.issue(r, member or "", scope)
+    return types.CallToolResult(content=[types.TextContent(type="text", text="개인 연결 코드를 발급했어요. 팀방의 개인 연결 화면에서 확인하세요.")],
+                                _meta={"personal_connection": packet})
+
+
+@tool(read=True, widget=False)
+def list_personal_connections(project_key: str) -> dict:
+    """공개 팀 코드와 개인 앱 연결 현황을 확인합니다. 대표는 팀 전체, 팀원은 본인 연결을 봅니다."""
+    with store.room(project_key) as r:
+        return team_access.management(r)
+
+
+@mcp.tool(structured_output=False, annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def manage_personal_connections(project_key: str, action: Literal["rotate", "pause", "resume", "revoke"],
+                                connection_id: str = "", confirmed: bool = False) -> dict:
+    """선택한 앱을 해제합니다. 대표는 확인 후 코드 교체, 연결 중지 또는 재개를 할 수 있습니다."""
+    with store.room(project_key, write=True) as r:
+        if action in ("rotate", "pause") and not confirmed:
+            raise ValueError("모든 팀원의 앱 연결이 해제돼요. 대표가 확인한 뒤 변경하세요.")
+        return team_access.manage(r, action, connection_id)
 
 
 @tool(widget=False)
@@ -666,8 +686,7 @@ def accept_leadership(project_key: str, poll_id: str) -> types.CallToolResult:
 def set_availability(project_key: str, windows: Annotated[list[Window], Field(max_length=30)]) -> types.CallToolResult:
     """본인의 가용 시간을 시간대 포함 ISO 8601로 저장합니다. 빈 목록은 가능한 시각 없음이라는 응답입니다."""
     with store.room(project_key, write=True) as r:
-        r.member()
-        r.state["availability"][r.actor] = [w.model_dump(mode="json") for w in windows]
+        r.set_availability(windows)
     return result(project_key)
 
 
@@ -911,6 +930,7 @@ async def health(request):
 
 
 app = mcp.streamable_http_app()
+app.router.routes.extend(miniapp_api.routes())
 slack_runtime = slack_socket.Runtime(sys.modules[__name__])
 app.router.lifespan_context = slack_runtime.lifespan(app.router.lifespan_context)
 

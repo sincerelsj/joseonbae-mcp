@@ -59,6 +59,12 @@ def copy_database(source, target, *, restore=False):
                     # An older backup must not reactivate invitations used after it was taken.
                     with dest:
                         dest.execute("DELETE FROM credentials WHERE kind='invite'")
+                        for pid, payload in dest.execute("SELECT id,state FROM projects").fetchall():
+                            state = json.loads(payload)
+                            if "miniapp" in state:
+                                state["miniapp"]["devices"] = {}
+                                state["miniapp"]["tickets"] = {}
+                                dest.execute("UPDATE projects SET state=? WHERE id=?", (json.dumps(state, ensure_ascii=False), pid))
                         if dest.execute("SELECT 1 FROM sqlite_master WHERE name='slack_links'").fetchone():
                             dest.execute("DELETE FROM slack_links")
                         if dest.execute("SELECT 1 FROM sqlite_master WHERE name='slack_agenda_rooms'").fetchone():

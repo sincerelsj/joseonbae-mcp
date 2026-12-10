@@ -94,7 +94,7 @@ export function DesktopRoom({params,bridge,offline,notice}) {
       <div className="brand"><BookOpenText size={21}/>조선배<span className="wordmark">{offline?"오프라인":version}</span></div>
       {!rehearsing&&<button className="quiet" onClick={()=>setGuided(!guided)}>{guided?"개인 도구":"팀플 시작"}</button>}
     </header>
-    <TeamMemory bridge={bridge}/>
+    <TeamMemory bridge={bridge} teamApiOrigin={offline?"":params.teamApiOrigin}/>
     {notice&&<p role="status" className="suggest">{notice}</p>}
     {rehearsing&&<Rehearsal exit={()=>rehearse(false)}/>}
     {offline&&!guided&&!rehearsing&&<div className="practice-entry"><span>처음이라면 로그인 없이 한 표부터 던져 보세요.</span><button onClick={()=>rehearse(true)}>4인 영상팀 체험하기</button></div>}

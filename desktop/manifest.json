@@ -2,14 +2,15 @@
   "manifest_version": "0.3",
   "name": "joseonbae-personal",
   "display_name": "조선배 · 내 팀플",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "팀원과 자료를 차례로 확인하고, 개인 Claude 채팅에서 아이디어·역할·일정과 Slack 기록 검토를 시작합니다.",
   "author": {"name": "전설의 조선배"},
   "server": {
     "type": "node",
     "entry_point": "server.cjs",
-    "mcp_config": {"command": "node", "args": ["${__dirname}/server.cjs"]}
+    "mcp_config": {"command": "node", "args": ["${__dirname}/server.cjs"], "env": {"JOSEONBAE_TEAM_API_ORIGIN":"${user_config.team_api_origin}"}}
   },
+  "user_config": {"team_api_origin": {"type":"string","title":"팀 서버 주소","description":"공유 메모리에 연결할 팀 서버의 HTTPS 주소입니다. 개인 메모리만 쓰면 비워 두세요.","required":false,"default":""}},
   "tools": [
     {"name": "open_joseonbae", "description": "팀플 시작, 4인 영상팀 예시와 개인 메모리·일정 화면 열기"},
     {"name": "connection_guide", "description": "Slack, Claude 또는 ChatGPT로 팀 작업을 이어가는 방법"}

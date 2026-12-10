@@ -187,6 +187,9 @@ class Listener:
                 bot.clear_practice(who)
                 return bot.practice(), False
         room = who.lookup()
+        if op == "minilink" or (op == "mention" and cmd in ("팀 코드", "개인 메모리 연결", "미니앱", "팀 연결 관리")):
+            from .slack_team_codes import panel
+            return panel(who, room, "button" if op == "minilink" else "menu", args), True
         if op in slack_facilitation.OPS:
             return slack_facilitation.handle(web,who,trigger,room,op,args,values)
         if op == "personal":

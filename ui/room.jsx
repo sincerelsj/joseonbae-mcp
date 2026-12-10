@@ -22,6 +22,7 @@ export function unpack(result) {
     const archive = (result.content || []).find(item => item.type === "resource" && item.resource.mimeType === "application/zip");
     return archive ? {...result.structuredContent, archive: archive.resource} : result.structuredContent;
   }
+  if (result._meta?.personal_connection) return result._meta.personal_connection;
   try { return JSON.parse(text); } catch { return {text}; }
 }
 const memoryKey = "joseonbae-local-project";
