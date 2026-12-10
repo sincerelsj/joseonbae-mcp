@@ -92,9 +92,34 @@ def test(args) -> None:
         *(["-v"] if args.verbose else []), env=env)
 
 
+def read_env_file(path: Path) -> dict[str, str]:
+    """Parse KEY=VALUE lines. Values are never printed; only key names are reported."""
+    values = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        key, value = key.removeprefix("export ").strip(), value.strip()
+        if not sep or not key.replace("_", "").isalnum():
+            sys.exit(f"{path.name} {number}번째 줄을 KEY=VALUE 형식으로 고쳐 주세요.")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
 def serve(args) -> None:
     python = require_venv()
-    run(python, "-m", "joseonbae.server")
+    env = {}
+    path = Path(args.env_file) if args.env_file else ROOT / ".env"
+    if path.is_file():
+        # Variables already set in the shell win over the file.
+        env = {k: v for k, v in read_env_file(path).items() if k not in os.environ}
+        print(f"{path.name}에서 읽은 설정: {', '.join(sorted(env)) or '없음'}")
+    elif args.env_file:
+        sys.exit(f"{path}을(를) 찾을 수 없습니다.")
+    run(python, "-m", "joseonbae.server", env=env)
 
 
 def main() -> None:
@@ -121,7 +146,8 @@ def main() -> None:
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(func=test)
 
-    p = commands.add_parser("serve", help="로컬 MCP 서버 실행 (http://127.0.0.1:7841)")
+    p = commands.add_parser("serve", help="로컬 MCP 서버 실행 (http://127.0.0.1:7841). 저장소의 .env가 있으면 읽음")
+    p.add_argument("--env-file", help="읽을 설정 파일 경로(기본: 저장소 루트의 .env)")
     p.set_defaults(func=serve)
 
     args = parser.parse_args()
