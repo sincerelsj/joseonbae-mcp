@@ -231,6 +231,10 @@ def room(key, *, write=False, expected=None):
                 save_state(record, before)
                 for name in old_roster - set(names(state)):
                     con.execute("DELETE FROM credentials WHERE project=? AND actor=? AND kind!='owner'", (record.pid, name))
+                    if not isinstance(con, sqlite3.Connection) or con.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='slack_members'"
+                    ).fetchone():
+                        con.execute("DELETE FROM slack_members WHERE project=? AND actor=?", (record.pid, name))
     finally:
         con.close()
 

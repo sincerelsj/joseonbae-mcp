@@ -436,6 +436,12 @@
           "me": {
             "type": "string"
           },
+          "member_id": {
+            "type": "string"
+          },
+          "member_handle": {
+            "type": "string"
+          },
           "plan_state": {
             "type": "string"
           },
@@ -806,6 +812,8 @@
           "team_code",
           "title",
           "me",
+          "member_id",
+          "member_handle",
           "plan_state",
           "basis",
           "schema",
@@ -829,6 +837,9 @@
             "type": "string"
           },
           "member": {
+            "type": "string"
+          },
+          "member_id": {
             "type": "string"
           },
           "app_name": {
@@ -858,6 +869,7 @@
         "required": [
           "id",
           "member",
+          "member_id",
           "app_name",
           "access_token",
           "token_type",

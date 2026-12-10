@@ -201,3 +201,41 @@ class Miniapp(unittest.TestCase):
         self.assertIn(grant["id"],str(card))
         listener.respond(None,one,None,"minilink",[pid,"revoke",grant["id"]],None)
         self.assertEqual(self.web.get(self.base+fields[1],headers={"Authorization":"Bearer "+grant["access_token"]}).status_code,401)
+
+    def test_slack_role_handle_follows_verified_member_across_apps(self):
+        from unittest.mock import Mock
+        team, channel = "T10000001", "C10000001"
+        one = slack_room.Identity(team, channel, "U10000001")
+        two = slack_room.Identity(team, channel, "U10000002")
+        pid = one.start("영상팀")
+        one.join(pid, "민지")
+        two.join(pid, "준")
+        listener = slack_socket.Listener(server, team, channel, "B10000001")
+        def submit(who, handle):
+            return listener.respond(None, who, None, "prefs", [pid],
+                                    {"strengths": "편집", "preferred": "자막", "member_handle": handle})
+        card, private = submit(one, "Minji_Edit")
+        self.assertTrue(private)
+        self.assertIn("개인 메모리 연결", str(card))
+        with self.assertRaisesRegex(ValueError, "이미 사용하는"):
+            submit(two, "minji_edit")
+        web = Mock()
+        listener.respond(web, one, "trigger", "prefs", [pid], None)
+        field = next(b for b in web.views_open.call_args.kwargs["view"]["blocks"] if b["block_id"] == "member_handle")
+        self.assertTrue(field["optional"])
+        self.assertEqual(field["element"]["initial_value"], "Minji_Edit")
+        grants = []
+        for app in ("Claude", "GPT"):
+            with one.access(pid) as key, store.room(key, write=True) as room:
+                packet = team_access.issue(room)
+            base = self.base + packet["team_code"]
+            response = self.web.post(base+"/connections", json={"app_name": app, "pairing_code": packet["pairing_code"]})
+            self.assertEqual(response.status_code, 201)
+            grants.append(response.json())
+        self.assertEqual(grants[0]["member_id"], grants[1]["member_id"])
+        self.assertNotEqual(grants[0]["access_token"], grants[1]["access_token"])
+        submit(one, "자막담당")
+        for grant in grants:
+            result = self.web.get(base, headers={"Authorization": "Bearer "+grant["access_token"]}).json()
+            self.assertEqual((result["me"], result["member_handle"], result["member_id"]),
+                             ("민지", "자막담당", grant["member_id"]))

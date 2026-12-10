@@ -36,7 +36,7 @@ export function TeamConnection({origin="", bridge, onBookmark}) {
         <button disabled={busy||!code||!ticket}>팀 기록 열기</button></form>:
        <label>팀 서버 주소<input type="url" value={target} placeholder="팀 대표가 안내한 HTTPS 주소" onChange={e=>setTarget(e.target.value)}/></label>}
       {target&&<button disabled={busy} onClick={()=>run(openWeb)}>웹 미니앱 열기 ↗</button>}</>:
-    <><h4>{team.title} · {team.me}</h4><p>{team.goal.purpose||"목표를 정하는 중이에요."}</p>
+    <><h4>{team.title} · {team.me}{team.member_handle && " (@"+team.member_handle+")"}</h4><p>{team.goal.purpose||"목표를 정하는 중이에요."}</p>
       <p>마감 {team.goal.due_date||"미정"} {team.goal.due_time||""} · {team.plan_state}</p>
       {mine.map(t=><p key={t.id}>{t.title} · {t.due} · {t.status||"초안"}</p>)}
       <details><summary>내 AI 대화로 가져오기</summary><p>팀 목표와 내 업무를 가져와요. 함께 쓸 자료를 고르세요.</p>

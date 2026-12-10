@@ -492,7 +492,7 @@ def action(api, identity, room, op, args, values=None):
         raise ValueError("이전 팀의 버튼이에요. 이 채널에서 현황을 다시 열어 주세요.")
     if op in ("join", "invite"):
         actor = identity.join(pid, values["value"])
-        return cards.card(actor + " 님이 참여했어요", "잘하는 일과 맡고 싶은 일을 따로 알려 주세요.",
+        return cards.card(actor + " 님이 참여했어요", "‘내 역할’에서 잘하는 일과 맡고 싶은 일을 알려 주세요. 팀에서 쓸 개인 식별자도 정할 수 있어요.",
                           [("내 역할", "prefs", pid), ("팀 현황", "status", pid)]), False
     with identity.access(pid, owner=op in OWNER_ACTIONS or (op in ("status","notes","goal","context") and room["creator"] == identity.user)) as key:
         v = store.view(key)
@@ -588,8 +588,8 @@ def action(api, identity, room, op, args, values=None):
                               if link else "공유한 메모를 팀 자료에 보관했어요."), True
         if op == "prefs":
             api.set_role_preferences(key, RolePreferences(**values))
-            return cards.card("3/5  내 역할을 저장했어요", "다음 분담안에서 희망 업무를 확인해 주세요.",
-                              [("큰 계획", "outline", pid), ("세부 일정", "schedule", pid)]), True
+            return cards.card("3/5  내 역할을 저장했어요", "다음 분담안에서 희망 업무를 확인해 주세요. 내 앱에서 이어가려면 개인 메모리를 연결하세요.",
+                              [("개인 메모리 연결", "minilink", pid, "menu"), ("큰 계획", "outline", pid), ("세부 일정", "schedule", pid)]), True
         if op == "brief":
             old = v["brief"]
             fields = brief_fields(values, no_material=old["reference_status"] == "ask")

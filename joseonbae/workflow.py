@@ -90,6 +90,7 @@ def roster_input(value):
 
 
 class RolePreferences(Input):
+    member_handle: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20, pattern=r"^[a-zA-Z0-9가-힣_-]*$")] = ""
     strengths: Short = ""
     preferred: Short = ""
     avoid: Short = ""
@@ -279,6 +280,12 @@ def merge_brief(state, patch: Brief):
         if old - new and (state["plan"] or state["polls"] or state["minutes"]):
             raise ValueError("기록이 있는 팀의 팀원 이름을 삭제하거나 바꿀 수 없습니다. 역할은 수정할 수 있습니다.")
         for name in old - new:
+            connections = state.get("miniapp", {})
+            connections.get("member_ids", {}).pop(name, None)
+            for kind in ("tickets", "devices"):
+                entries = connections.get(kind, {})
+                for key in [key for key, item in entries.items() if item["member"] == name]:
+                    del entries[key]
             state["availability"].pop(name, None)
             state.get("preferences", {}).pop(name, None)
             for question in [*state.get("question_history", []), state.get("team_question")]:

@@ -166,7 +166,7 @@ function overview(panel) {
 }
 function draw() {
   if(!team){login();return;}
-  identity.textContent=team.me+" · "+(team.scope==="read"?"읽기 전용":"팀원");
+  identity.textContent=team.me+(team.member_handle?" (@"+team.member_handle+")":"")+" · "+(team.scope==="read"?"읽기 전용":"팀원");
   screen.replaceChildren();const top=el("div",undefined,"top");
   top.append(el("h1",team.title),button("새로고침",reload,"link"));screen.append(top);
   screen.append(el("p",team.goal.purpose||"팀 목표를 정하는 중이에요.","summary"),

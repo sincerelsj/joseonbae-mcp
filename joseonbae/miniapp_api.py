@@ -157,13 +157,13 @@ def specification():
                    "actions": arr(obj(fields("title owner due due_time")))})
     session = obj({**fields("id title start end kind owner status"), "warn": integer, "duration": integer})
     windows = arr(obj(fields("start end")))
-    snapshot = obj({**fields("team_code title me plan_state basis"), "schema": {"const": "joseonbae.miniapp.v1"},
+    snapshot = obj({**fields("team_code title me member_id member_handle plan_state basis"), "schema": {"const": "joseonbae.miniapp.v1"},
                     "revision": integer, "scope": scope, "goal": goal, "members": arr(obj(fields("name role"), ["name"])),
                     "plan_id": maybe_string, "tasks": arr(task), "ideas": string_list, "meetings": arr(meeting),
                     "agenda": obj({"progress": {"type": "object", "additionalProperties": string}, "sessions": arr(session)}),
                     "availability": obj({"mine": windows, "answered": {"type":"boolean"}, "pending": integer, "candidates": windows}),
                     "issues": arr(obj(fields("reason suggestion")))})
-    grant = obj({**fields("id member app_name access_token token_type team_code"), "scope": scope,
+    grant = obj({**fields("id member member_id app_name access_token token_type team_code"), "scope": scope,
                  "expires_at": {"type": "integer", "description": "Unix seconds (UTC)"}})
     def response(schema, description):
         return {"description": description, "content": {"application/json": {"schema": schema}}}

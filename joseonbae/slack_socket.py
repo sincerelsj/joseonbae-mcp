@@ -260,6 +260,9 @@ class Listener:
                     raise ValueError("현재 채널의 최신 버튼을 이용하세요.")
                 if op == "join" and room["invite_only"]:
                     op = "invite"
+                if op == "prefs":
+                    with who.access(args[0]) as key, store.room(key) as member:
+                        initial = member.state.get("preferences", {}).get(member.actor, {})
                 if op in bot.OWNER_ACTIONS and room["creator"] != who.user:
                     raise ValueError("대표만 열 수 있어요.")
                 if op == "minutes":

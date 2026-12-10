@@ -33,6 +33,13 @@ def book(state):
     return state.setdefault("miniapp", {"suffix": "01", "enabled": True, "tickets": {}, "devices": {}})
 
 
+def ensure_member_id(state, member):
+    ids = book(state).setdefault("member_ids", {})
+    if member not in ids:
+        ids[member] = secrets.token_hex(16)
+    return ids[member]
+
+
 def public_info(pid, state):
     base = origin(os.getenv("JOSEONBAE_PUBLIC_ORIGIN", ""))
     return {"team_code": team_code(pid, state), "enabled": state.get("miniapp", {}).get("enabled", True),
@@ -135,7 +142,8 @@ def exchange(code, ticket, app_name):
         if sum(e["member"] == proof["member"] for e in records["devices"].values()) >= 12:
             raise AccessError(409, "연결 관리에서 사용하지 않는 앱을 해제한 뒤 다시 시도하세요.")
         token = "jba_" + secrets.token_urlsafe(32)
-        device = dict(id=secrets.token_hex(8), member=proof["member"], scope=proof["scope"],
+        device = dict(id=secrets.token_hex(8), member=proof["member"],
+                      member_id=ensure_member_id(r.state, proof["member"]), scope=proof["scope"],
                       app_name=app_name, expires_at=int(time.time()) + DEVICE_SECONDS)
         records["devices"][store.digest(token)] = device
         return dict(device, access_token=token, token_type="Bearer", team_code=team_code(r.pid, r.state))
@@ -148,6 +156,8 @@ def authorized(code, token, *, write=False, expected=None, contribute=False):
     with project(code, write=write) as r:
         device = r.state.get("miniapp", {}).get("devices", {}).get(store.digest(token))
         if not device or device["expires_at"] <= time.time() or device["member"] not in workflow.names(r.state):
+            raise AccessError(401, DENIED)
+        if "member_id" in device and device["member_id"] != r.state["miniapp"].get("member_ids", {}).get(device["member"]):
             raise AccessError(401, DENIED)
         if contribute and device["scope"] != "contribute":
             raise AccessError(403, "읽기 전용 연결이에요.")
@@ -178,6 +188,8 @@ def snapshot(room, device):
                           summary=work.get("summary", ""), uses=work.get("uses", {})))
     return data_only(dict(schema="joseonbae.miniapp.v1", team_code=team_code(room.pid, state), revision=room.revision,
         title=state["brief"].get("title") or "새 팀 프로젝트", me=room.actor, scope=device["scope"],
+        member_id=state["miniapp"].get("member_ids", {}).get(room.actor, ""),
+        member_handle=state.get("preferences", {}).get(room.actor, {}).get("member_handle", ""),
         goal=ctx["goal"], members=state["brief"]["members"], plan_state=ctx["plan_state"], basis=ctx["basis"],
         plan_id=(state.get("plan") or {}).get("id") if ctx["ready"] else None, tasks=tasks,
         ideas=list(state["ideas"]), meetings=ctx["recent_meetings"], agenda=agenda, availability=availability,

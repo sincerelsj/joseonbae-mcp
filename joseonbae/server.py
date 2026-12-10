@@ -190,13 +190,18 @@ def read_team_guide(topic: GuideTopic) -> dict:
 
 @tool()
 def set_role_preferences(project_key: str, preferences: RolePreferences) -> types.CallToolResult:
-    """팀원이 직접 입력한 강점, 희망·부담 업무, 가용 분만 수정합니다. 가용 시간을 미정으로 바꾸려면 null을 보냅니다."""
+    """본인의 팀 내 개인 식별자(선택), 강점, 희망·부담 업무, 가용 분을 수정합니다."""
     notice = "본인이 작성한 역할 설문을 팀에 공유했습니다."
     with store.room(project_key, write=True) as r:
         r.member()
         surveys = r.state.setdefault("preferences", {})
         previous = RolePreferences().model_dump() | surveys.get(r.actor, {})
         updated = previous | preferences.model_dump(exclude_unset=True)
+        handle = updated["member_handle"].casefold()
+        if handle and any(actor != r.actor and survey.get("member_handle", "").casefold() == handle
+                          for actor, survey in surveys.items()):
+            raise ValueError("팀에서 이미 사용하는 개인 식별자예요. 다른 식별자를 입력해 주세요.")
+        team_access.ensure_member_id(r.state, r.actor)
         surveys[r.actor] = updated
         if any(previous.get(f) != updated[f] for f in ("available_minutes", "avoid")) and r.actor in preference_conflicts(r.state):
             reviews = r.state["draft"].get("reviews", {})

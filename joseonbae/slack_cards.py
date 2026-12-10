@@ -208,7 +208,7 @@ def modal(op, channel, args, initial=None):
                               ("seconds", "제출 영상일 때만 · 재생 시간(초)", 5),
                               ("blocker", "도움이 필요하면 막힌 부분 한 줄", 100)]),
         "counter": ("다른 조율안 제안", [("value", "바꿀 내용 · 양쪽에서 다시 확인해요", 180)]),
-        "prefs": ("내 역할 정하기", [("strengths", "잘하는 일", 120), ("preferred", "맡고 싶은 일", 120)]),
+        "prefs": ("내 역할 정하기", [("member_handle", "팀에서 쓸 내 식별자", 20), ("strengths", "잘하는 일", 120), ("preferred", "맡고 싶은 일", 120)]),
         "change": ("분담 조정 요청", [("value", "어떤 일을 어떻게 바꾸고 싶나요?", 200)]),
         "swap": ("담당 변경", [("task", "초안의 업무 번호", 3), ("owner", "새 담당자의 팀 별칭", 60)]),
         "brief": ("목표와 기간 정하기", [("purpose", "목표", 360), ("deliverables", "산출물 · 쉼표로 구분", 250),
@@ -223,6 +223,8 @@ def modal(op, channel, args, initial=None):
         element = {"type": "plain_text_input", "action_id": "entry", "max_length": limit} if limit else {
             "type": "datepicker", "action_id": "entry"}
         value = (initial or {}).get(name)
+        if op == "prefs" and value:
+            element["max_length"] = max(limit, len(value))
         if op == "minutes" and name in ("notes", "agenda", "decisions", "actions", "open_questions"):
             element["multiline"] = True
         if op == "brief" and limit and isinstance(value, str) and len(value) > limit:
@@ -240,6 +242,8 @@ def modal(op, channel, args, initial=None):
         elif value:
             element["initial_value" if limit else "initial_date"] = ", ".join(value) if isinstance(value, list) else value
         blocks.append({"type": "input", "block_id": name, "label": plain(label), "element": element})
+        if name == "member_handle":
+            blocks[-1].update(optional=True, hint=plain("예: minji_edit · 한글, 영문, 숫자, _, - 중 20자까지. 팀에 보이는 이름이에요. 이메일이나 연결 코드는 넣지 마세요."))
         if ((op == "share" and name != "summary") or (op == "minutes" and name != "notes") or
                 (op == "brief" and name in ("due_time", "success_criteria"))):
             blocks[-1]["optional"] = True
