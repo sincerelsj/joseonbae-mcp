@@ -77,10 +77,10 @@ export const Window: React.FC<{
           boxShadow: "0 30px 80px rgba(40,30,110,.22), 0 0 0 1px rgba(40,30,110,.08)",
         }}
       >
-        {layers.map((l) =>
+        {layers.map((l, i) =>
           l.opacity <= 0 ? null : (
             <Img
-              key={l.src}
+              key={`${i}-${l.src}`}
               src={staticFile(l.src)}
               style={{
                 position: "absolute",
@@ -189,3 +189,20 @@ export const Mark: React.FC<{ r: { x: number; y: number; w: number; h: number };
       }}
     />
   );
+
+/** A timed list of highlights: each shows between `from` and `to` (frames) around a screenshot rect. */
+export type Beat = { r: number[]; from: number; to: number; color?: string; pad?: number };
+
+export const Marks: React.FC<{ f: number; cam: Cam; beats: Beat[] }> = ({ f, cam, beats }) => (
+  <>
+    {beats.map((b, i) => (
+      <Mark
+        key={i}
+        r={rectToFrame(cam, b.r)}
+        opacity={prog(f, b.from, b.from + 8) * (1 - prog(f, b.to - 6, b.to))}
+        color={b.color}
+        pad={b.pad}
+      />
+    ))}
+  </>
+);
