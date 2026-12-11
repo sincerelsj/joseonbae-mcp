@@ -1,5 +1,7 @@
 # 조선배 팀 프로젝트
 
+**내 PC에서 MCP 서버 띄우기** · 저장소를 받아 Docker 또는 Python으로 켜고 Claude Code·Cursor·VS Code·Claude Desktop에 연결한다. [로컬 실행 안내](LOCAL_MCP.md)
+
 **팀 미니앱 개발판** — Slack의 ‘개인 메모리 연결’ 또는 팀방의 ‘개인 메모리와 웹 미니앱 연결’에서 팀 코드와 내 1회용 코드를 받습니다. 팀 서버의 `/miniapp/`에서 실제 팀 DB의 목표·업무·일정·최근 회의를 열 수 있습니다. 로컬 4인 영상팀 데모는 `python -m joseonbae.miniapp_demo`로 시작합니다. [내 앱 제작 안내와 API 양식](miniapp/README.md)
 
 **Supabase PostgreSQL 개발판**　빌더의 MCP 서버 기본 설정은 서울의 조선배 전용 DB를 가리킨다. 기존 Slack 운영 릴리즈는 SQLite를 사용한다. 운영 변경 전에 [기존 기록 이전과 검증](builder/first-use-fixes.md)을 마친다. 개인 패키지를 쓰거나 로컬에서 연습할 때는 Supabase 가입이 필요 없다.
