@@ -1,6 +1,6 @@
 # 조선배 프로토타입 영상
 
-메인 영상(`joseonbae.mp4`)의 "프로토타입 영상 1~3" 자리에 들어갈 20초짜리 실제 화면 클립입니다.
+메인 영상(`joseonbae.mp4`)의 "프로토타입 영상 1~3" 자리에 들어갈 27~28초짜리 실제 화면 클립입니다. 장면은 영상마다 네 개, 강조 박스는 장면당 두 개 이하로 2~3초씩 보여 줍니다.
 alpha-agent-v3의 `tools/release-gif`(릴리스 소개 GIF 스킬)의 Remotion 뼈대와 `src/kit`(커서·애니메이션)를 그대로 가져와 만들었습니다.
 화면은 모두 실제 실행 캡처입니다. 그림으로 다시 그리지 않고, 캡처 위에 카메라 줌·커서·강조만 얹었습니다.
 
@@ -12,13 +12,13 @@ alpha-agent-v3의 `tools/release-gif`(릴리스 소개 GIF 스킬)의 Remotion �
 
 ## 완성본
 
-`final/prototype-1-role-survey.mp4`, `final/prototype-2-deadline-nudge.mp4`, `final/prototype-3-merge-check.mp4` (각 1920×1080·30fps·20초)
+`final/prototype-1-role-survey.mp4`, `final/prototype-2-deadline-nudge.mp4`, `final/prototype-3-merge-check.mp4` (1920×1080·30fps, 영상1 27초·영상2 28초·영상3 28초)
 
 ## 만들기
 
 ```bash
 npm ci
-scripts/render.sh p1-role-survey      # out/p1-role-survey.mp4 (1920×1080·30fps·20초) + 720px GIF
+scripts/render.sh p1-role-survey      # out/p1-role-survey.mp4 (1920×1080·30fps) + 720px GIF
 scripts/render.sh p2-deadline-nudge
 scripts/render.sh p3-merge-check
 npx remotion studio                   # 미리보기

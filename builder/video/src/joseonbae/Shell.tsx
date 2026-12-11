@@ -199,7 +199,7 @@ export const Marks: React.FC<{ f: number; cam: Cam; beats: Beat[] }> = ({ f, cam
       <Mark
         key={i}
         r={rectToFrame(cam, b.r)}
-        opacity={prog(f, b.from, b.from + 8) * (1 - prog(f, b.to - 6, b.to))}
+        opacity={prog(f, b.from, b.from + 14) * (1 - prog(f, b.to - 12, b.to))}
         color={b.color}
         pad={b.pad}
       />
