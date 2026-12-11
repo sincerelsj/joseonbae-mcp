@@ -41,7 +41,7 @@
 
 문서 간 상태 표기에는 차이가 있다. 일반 릴리즈 문서는 연결한 MCP가 `운영 중`이어야 한다고 설명하고, 외부 MCP 전용 문서에서 정상 연결의 상태명은 `사용 가능`이다. 조선배를 연결하면 도구 목록 조회·실제 호출뿐 아니라 그 상태에서 Agent 릴리즈 생성까지 통과하는지 확인한다. [릴리즈 생성 조건](https://docs.be-myagent.ai/provider-guide/releases) · [외부 MCP 연결 상태](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp)
 
-로컬의 `http://127.0.0.1:7841/mcp`는 개발용이다. 외부 연결에는 공개 도메인의 `/mcp`를 입력하고, `JOSEONBAE_API_KEY`를 설정한 서버에는 같은 값을 `X-API-Key` 헤더로 등록한다. 외부 인증 헤더는 10개까지 등록할 수 있고 저장 후 값을 다시 볼 수 없다. `에러`라면 공인 주소 도달 여부, 경로, TLS, 헤더 이름·값을 확인한다. SQLite는 재배포 후에도 남는 디스크에 두어야 승인된 팀 계획이 유지된다. [로컬 서버 설정](../README.md#대회-빌더-연결) · [외부 서버 등록](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp)
+로컬의 `http://127.0.0.1:7841/mcp`는 개발용이다. 외부 연결에는 공개 도메인의 `/mcp`를 입력하고, `JOSEONBAE_API_KEY`를 설정한 서버에는 같은 값을 `X-API-Key` 헤더로 등록한다. 외부 인증 헤더는 10개까지 등록할 수 있고 저장 후 값을 다시 볼 수 없다. `에러`라면 공인 주소 도달 여부, 경로, TLS, 헤더 이름·값을 확인한다. SQLite는 재배포 후에도 남는 디스크에 두어야 승인된 팀 계획이 유지된다. [로컬 서버 설정](contest-guide.md#대회-빌더-연결) · [외부 서버 등록](https://docs.be-myagent.ai/provider-guide/flow/editor/mcp)
 
 `MCP 도구` 카드에서 조선배 서버를 선택하고 **도구 모드**를 켠다. `도구 세트` 출력을 에이전트의 `도구` 입력에 잇고, 지시문에 어떤 요청에서 어떤 도구를 쓸지 적는다. 체크를 하나도 하지 않으면 모든 도구가 전달된다. 첫 시험은 `create_project`, `get_project`, `add_reference`, `read_reference`, `update_brief`, `draft_plan`, `approve_plan`을 골라 진행할 수 있다. 일반 모드의 `응답` 포트는 단독 실행 결과를 표로 돌려준다. 이 연결을 연습할 때는 가이드의 공개 DeepWiki 서버 예제가 있다. [MCP 도구 카드](https://docs.be-myagent.ai/provider-guide/flow/nodes/mcp-tools) · [외부 MCP 실습](https://docs.be-myagent.ai/provider-guide/flow/templates/external-mcp) · [조선배 도구 정의](../joseonbae/server.py)
 

@@ -37,7 +37,7 @@
 
 ### 기존 설정 가이드
 
-2026년 12월 4일 기준. 대표 계정으로 빌더에 접속해 조선배 MCP를 Git 소스 빌드로 띄운다. 이미 운영 중인 서버가 있으면 공개 HTTPS 주소로 연결할 수 있다. 이 도구로 과제 접수부터 투표, 역할 수락, 발표 계획, 제출 점검까지 시연한다. 원 기획의 킥오프 결과물을 Notion 페이지로 보여 줄 때 Notion을 연결한다. Drive 원문 가져오기와 Google Calendar 직접 등록은 각각 선택할 수 있다. [Git 빌드 입력값](../README.md#카카오-빌더에서-git으로-도구-서버-띄우기) · [공모전 빌더 공지](https://arena.aifactory.space/bemyagent/notices/3d44354e-eefd-4395-933c-c01df4774673)
+2026년 12월 4일 기준. 대표 계정으로 빌더에 접속해 조선배 MCP를 Git 소스 빌드로 띄운다. 이미 운영 중인 서버가 있으면 공개 HTTPS 주소로 연결할 수 있다. 이 도구로 과제 접수부터 투표, 역할 수락, 발표 계획, 제출 점검까지 시연한다. 원 기획의 킥오프 결과물을 Notion 페이지로 보여 줄 때 Notion을 연결한다. Drive 원문 가져오기와 Google Calendar 직접 등록은 각각 선택할 수 있다. [Git 빌드 입력값](../docs/builder-deploy.md) · [공모전 빌더 공지](https://arena.aifactory.space/bemyagent/notices/3d44354e-eefd-4395-933c-c01df4774673)
 
 ## 누가 무엇을 준비하나
 
@@ -59,7 +59,7 @@
 
 | 설정 위치 | 값의 출처와 적용 범위 |
 | --- | --- |
-| **조선배 호스트** | `JOSEONBAE_PUBLIC_ORIGIN`에는 `https://mcp.example.org`처럼 경로를 뺀 공개 주소를, `JOSEONBAE_API_KEY`에는 운영자가 생성한 서버용 비밀 키를, `JOSEONBAE_DB`에는 지속 디스크의 SQLite 파일 경로를 넣는다. 빌더에는 `https://mcp.example.org/mcp`처럼 전체 주소와 같은 서버 키를 넣는다. 배포본에 지시문, Knowledge 원문과 빌드한 위젯을 포함한다. [서버 설정](../README.md#대회-빌더-연결) |
+| **조선배 호스트** | `JOSEONBAE_PUBLIC_ORIGIN`에는 `https://mcp.example.org`처럼 경로를 뺀 공개 주소를, `JOSEONBAE_API_KEY`에는 운영자가 생성한 서버용 비밀 키를, `JOSEONBAE_DB`에는 지속 디스크의 SQLite 파일 경로를 넣는다. 빌더에는 `https://mcp.example.org/mcp`처럼 전체 주소와 같은 서버 키를 넣는다. 배포본에 지시문, Knowledge 원문과 빌드한 위젯을 포함한다. [서버 설정](../docs/contest-guide.md#대회-빌더-연결) |
 | **Notion을 선택한 서버** | `NOTION_TOKEN`은 내부 연결의 API 토큰, `NOTION_PARENT_ID`는 그 연결에 공유한 상위 페이지 ID다. `NOTION_TEAM_PROJECT`에는 이 연결을 쓸 **조선배의** `project_id`를 넣는다. [Notion 구현](../joseonbae/notion.py) |
 | **Google을 선택한 서버** | `GOOGLE_USER_CREDENTIALS`는 사용자가 OAuth에 동의한 뒤 발급된 `authorized_user` JSON **파일의 경로**다. 클라이언트 ID를 만들 때 받은 설정 파일은 동의 과정에 쓴다. `GOOGLE_TEAM_PROJECT`는 **조선배의** `project_id`, `GOOGLE_TEAM_CALENDAR`는 일정 등록을 선택할 때만 넣는 캘린더 ID다. `GOOGLE_MCP_ACCESS_TOKEN`은 단기 시험용 대안이다. [Google 구현](../joseonbae/workspace.py) |
 | **빌더 운영 API를 호출하는 환경** | 제작자가 **설정 → API 키**에서 호출 대상을 조선배로 지정해 발급한다. 심사 호출에는 빌더가 제공한 `/agent/v1/run`까지의 POST 주소와 이 키를 쓴다. 키는 서버 측 호출 환경에 보관한다. [릴리즈 Endpoint](https://docs.be-myagent.ai/provider-guide/testing/endpoints) |

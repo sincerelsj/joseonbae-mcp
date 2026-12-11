@@ -2,7 +2,7 @@
 
 이 저장소의 `joseonbae/` 폴더가 MCP 서버 전체다. Python MCP SDK의 FastMCP로 만들었고, Streamable HTTP로 `http://127.0.0.1:7841/mcp`에서 도구 51개를 제공한다. 따로 떼어낼 필요 없이 저장소를 받아서 바로 실행하면 된다.
 
-빌더에 배포하는 방법은 [README](README.md#카카오-빌더에서-git으로-도구-서버-띄우기)를 본다. 이 문서는 개인 PC에서 띄워 Claude Code 같은 MCP 클라이언트에 연결하는 방법만 다룬다.
+빌더에 배포하는 방법은 [빌더에 MCP 서버 배포하고 운영하기](builder-deploy.md)를 본다. 이 문서는 개인 PC에서 띄워 Claude Code 같은 MCP 클라이언트에 연결하는 방법만 다룬다.
 
 ## 0. 저장소 받기
 
@@ -123,7 +123,7 @@ npm run chat
 
 ### 대화 지침 함께 쓰기
 
-도구만 연결해도 동작하지만, [builder-instructions.md](builder-instructions.md)를 클라이언트의 프로젝트 지침(Claude Code는 `CLAUDE.md`)에 넣으면 빌더의 조선배와 같은 순서로 대화한다.
+도구만 연결해도 동작하지만, [builder-instructions.md](../builder-instructions.md)를 클라이언트의 프로젝트 지침(Claude Code는 `CLAUDE.md`)에 넣으면 빌더의 조선배와 같은 순서로 대화한다.
 
 첫 메시지 예시
 
@@ -131,7 +131,7 @@ npm run chat
 
 ## 4. 설정 바꾸기 (선택)
 
-환경 변수로 바꾼다. Python 실행이면 저장소 루트에 `.env`를 만들고 `python3 scripts/dev.py serve`로 켜면 자동으로 읽는다([.env.example](.env.example) 참고). Docker는 `docker run`에 `-e 이름=값`을 붙인다.
+환경 변수로 바꾼다. Python 실행이면 저장소 루트에 `.env`를 만들고 `python3 scripts/dev.py serve`로 켜면 자동으로 읽는다([.env.example](../.env.example) 참고). Docker는 `docker run`에 `-e 이름=값`을 붙인다.
 
 | 변수 | 기본값 | 용도 |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ npm run chat
 | `JOSEONBAE_API_KEY` | 없음 | 지정하면 `/mcp` 요청에 `X-API-Key` 헤더가 필요하다. Claude Code는 `--header "X-API-Key: <키>"`를 붙여 등록한다. |
 | `JOSEONBAE_PUBLIC_ORIGIN` | 없음 | `127.0.0.1`·`localhost`가 아닌 주소(사내 IP, 도메인)로 접속할 때 그 주소를 넣는다. 넣지 않으면 요청이 거부된다. |
 
-Slack 연동은 [Slack 로컬 시험 절차](docs/slack-local-test.md)를 따른다.
+Slack 연동은 [Slack 로컬 시험 절차](slack-local-test.md)를 따른다.
 
 ## 문제 해결
 
