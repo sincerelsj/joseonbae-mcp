@@ -200,6 +200,10 @@ class TransportTests(unittest.TestCase):
                         self.assertFalse(answer.isError)
                         payload = json.loads(answer.content[0].text)
                         self.assertEqual(payload["text"], guide_file.read_text(encoding="utf-8"))
+                    for alias, stem in [("meeting", "meetings"), ("회의", "meetings"), (" Roles ", "roles"), ("자료 조사", "research")]:
+                        answer = await session.call_tool("read_team_guide", {"topic": alias})
+                        self.assertFalse(answer.isError, alias)
+                        self.assertEqual(json.loads(answer.content[0].text)["topic"], stem)
                     invalid = await session.call_tool("read_team_guide", {"topic": "../builder-instructions"})
                     self.assertTrue(invalid.isError)
                     resource=(await session.read_resource(WIDGET)).contents[0]

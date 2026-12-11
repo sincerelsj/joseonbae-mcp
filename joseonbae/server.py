@@ -33,6 +33,20 @@ WIDGET = "ui://joseonbae/project-room-v1.html"
 MIME = "text/html;profile=mcp-app"
 GuideTopic = Literal["meetings", "roles", "brainstorming", "schedule", "participation", "research", "review", "interaction", "production", "personal"]
 REOPEN_NOMINATIONS = "후보 다시 논의"
+GUIDE_TOPICS = ("meetings(회의) roles(역할) brainstorming(발상) schedule(일정) participation(미응답) research(자료 조사) "
+                "review(검토) interaction(UI) production(산출물) personal(내 Claude·계정 없는 사용법) 중 하나")
+GUIDE_ALIASES = {alias: topic for topic, names in {
+    "meetings": ("meeting", "회의", "미팅", "kickoff", "첫 회의"),
+    "roles": ("role", "역할", "분담"),
+    "brainstorming": ("brainstorm", "발상", "브레인스토밍", "아이디어", "idea", "ideas"),
+    "schedule": ("schedules", "일정", "마감", "calendar"),
+    "participation": ("미응답", "참여", "잠수"),
+    "research": ("자료 조사", "자료조사", "조사"),
+    "review": ("reviews", "검토", "리뷰"),
+    "interaction": ("ui", "화면", "미니앱"),
+    "production": ("산출물", "제작"),
+    "personal": ("내 claude", "개인", "계정 없는 사용법"),
+}.items() for alias in names}
 INSTRUCTIONS = "팀별 목표, 회의록, 업무와 일정 관리. intake.next는 팀의 다음 확인 항목입니다."
 
 hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
@@ -182,8 +196,10 @@ def start_team_project() -> str:
 
 
 @tool(read=True, widget=False)
-def read_team_guide(topic: GuideTopic) -> dict:
-    """회의·역할·발상·일정·미응답·자료 조사·검토·UI·산출물(production)·내 Claude와 계정 없는 사용법(personal)을 읽습니다."""
+def read_team_guide(topic: Annotated[str, Field(max_length=20, description=GUIDE_TOPICS)]) -> dict:
+    """팀 운영 안내 문서 하나를 읽습니다. topic은 meetings(회의)·roles(역할)·brainstorming(발상)·schedule(일정)·participation(미응답)·research(자료 조사)·review(검토)·interaction(UI)·production(산출물)·personal(내 Claude·계정 없는 사용법) 중 하나이고, 괄호 안 한국어 이름도 받습니다."""
+    # Builder tool cards do not pass enum constraints to the model, which then guesses "meeting" or "회의".
+    topic = GUIDE_ALIASES.get(topic.strip().lower(), topic.strip().lower())
     if topic not in get_args(GuideTopic):
         raise ValueError("준비된 운영 주제 중 하나를 선택해 주세요.")
     text = (ROOT / "builder" / "knowledge" / (topic + ".md")).read_text(encoding="utf-8")
