@@ -167,11 +167,12 @@ export const Badge: React.FC<{ f: number }> = ({ f }) => {
 };
 
 /** Rounded highlight around a frame rect. */
-export const Mark: React.FC<{ r: { x: number; y: number; w: number; h: number }; opacity: number; color?: string; pad?: number }> = ({
+export const Mark: React.FC<{ r: { x: number; y: number; w: number; h: number }; opacity: number; color?: string; pad?: number; dim?: number }> = ({
   r,
   opacity,
   color = J.purple,
   pad = 10,
+  dim = 0.18,
 }) =>
   opacity <= 0 ? null : (
     <div
@@ -184,14 +185,14 @@ export const Mark: React.FC<{ r: { x: number; y: number; w: number; h: number };
         border: `5px solid ${color}`,
         borderRadius: 14,
         opacity,
-        boxShadow: `0 0 0 9999px rgba(22,22,58,${0.18 * opacity})`,
+        boxShadow: `0 0 0 9999px rgba(22,22,58,${dim * opacity})`,
         zIndex: 30,
       }}
     />
   );
 
 /** A timed list of highlights: each shows between `from` and `to` (frames) around a screenshot rect. */
-export type Beat = { r: number[]; from: number; to: number; color?: string; pad?: number };
+export type Beat = { r: number[]; from: number; to: number; color?: string; pad?: number; dim?: number };
 
 export const Marks: React.FC<{ f: number; cam: Cam; beats: Beat[] }> = ({ f, cam, beats }) => (
   <>
@@ -202,6 +203,7 @@ export const Marks: React.FC<{ f: number; cam: Cam; beats: Beat[] }> = ({ f, cam
         opacity={prog(f, b.from, b.from + 14) * (1 - prog(f, b.to - 12, b.to))}
         color={b.color}
         pad={b.pad}
+        dim={b.dim}
       />
     ))}
   </>
