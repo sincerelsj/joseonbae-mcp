@@ -69,6 +69,7 @@ footer{color:var(--soft);font-size:14px}
 .chain div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;background:var(--panel);border:1px solid var(--rule);border-left:4px solid var(--c);border-radius:6px;padding:10px 12px;font-size:15px}
 .chain b{font-weight:600}.chain i{font-style:normal;color:var(--soft)}
 .chain .ar{color:var(--soft)}
+.poster{margin-top:18px;max-width:880px}.poster img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--rule)}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft)}.stack td:first-child{white-space:normal}}
 @media(prefers-reduced-motion:no-preference){.tok{animation:go 6s linear infinite}}
 @keyframes go{from{offset-distance:0%}to{offset-distance:100%}}
@@ -80,6 +81,7 @@ footer{color:var(--soft);font-size:14px}
 <h1>조선배 아키텍처</h1>
 <p class="lead">Slack에서 <code>@joseonbae</code>를 부르면, 정해진 명령은 MCP 서버가 바로 카드로 답하고, 자유 질문과 대화 정리는 채널 대화를 맥락으로 붙여 빌더의 조선배 Agent(Claude)에게 묻습니다. 팀 기록은 모두 서버 한 대의 SQLite에 있습니다.</p>
 <p class="meta">기준: <code>release</code> cb9f323 (MCP v1.3.4) · 2026-12-11 18:10 · 저장소 sincerelsj/joseonbae-mcp</p>
+<figure class="poster"><img src="usecases/joseonbae-poster.jpg" alt="전설의 조선배 소개 그림: 헤드폰을 목에 건 선배 캐릭터가 턱을 괴고 있고, 할 일 쪼개기·역할 배분·일정 관리·회의 진행·잠수 대응 다섯 기능과 팀플 체크리스트가 그려져 있다" width="1440" height="960"><figcaption>조선배 캐릭터. Slack 앱 아이콘에도 같은 얼굴을 씁니다(builder/assets).</figcaption></figure>
 </header>
 
 <nav class="nav" aria-label="목차"><a href="#map">전체 구조</a><a href="#flows">요청 흐름</a><a href="#usecases">사용 사례</a><a href="#modules">모듈</a><a href="#data">데이터</a><a href="#deploy">배포</a><a href="#live">지금 배포된 구성</a><a href="#guards">안전장치</a><a href="#open">남은 일</a></nav>
